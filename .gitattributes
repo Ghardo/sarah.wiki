@@ -1,0 +1,6 @@
+# Normalise line endings to LF, e.g. after edits in the web editor.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary

@@ -1,19 +1,19 @@
 **[[Home]]**
 
-**Einstieg**
-- [[Schnellstart]]
+**Getting started**
+- [[Quick-Start]]
 - [[Paperless-Integration]]
-- [[Installation-und-Betrieb]]
+- [[Installation-and-Operation]]
 
-**Referenz**
-- [[Konfiguration]]
-- [[API-Referenz]]
+**Reference**
+- [[Configuration]]
+- [[API-Reference]]
 - [[Web-UI]]
-- [[Sprachen]]
+- [[Languages]]
 
-**Interna**
-- [[Watcher-und-Tasten]]
-- [[Architektur]]
+**Internals**
+- [[Watchers-and-Buttons]]
+- [[Architecture]]
 
-**Projekt**
+**Project**
 - [[Changelog]]

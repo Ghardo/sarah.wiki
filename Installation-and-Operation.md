@@ -1,0 +1,97 @@
+# Installation and Operation
+
+## systemd service
+
+Template: `systemd/sarah.service`
+
+```ini
+[Unit]
+Description=Sarah Scanner Service
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+Group=scanner
+WorkingDirectory=/home/pi/sarah
+ExecStart=/home/pi/sarah/sarah-pi4
+Restart=on-failure
+RestartSec=5
+Environment="SARAH_PORT=7575"
+Environment="SARAH_SCAN_DIR=/home/pi/paperless/consume"
+Environment="SARAH_WATCHER_CONFIG=/home/pi/sarah/watchers.json"
+Environment="SARAH_ALLOWED_ORIGINS="
+Environment="SARAH_USE_TLS=false"
+Environment="SARAH_CERT_FILE="
+Environment="SARAH_KEY_FILE="
+Environment="TZ=UTC"
+Environment="SARAH_POST_SCAN_PROCESS=/home/pi/sarah/post-process.sh"
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Setup:
+
+```bash
+sudo cp systemd/sarah.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sarah
+```
+
+| Setting | Meaning |
+| :--- | :--- |
+| `Group=scanner` | Access to the USB scanner |
+| `WorkingDirectory` | Relative paths (`watchers.json`, `locales/`) are resolved against it |
+| `TZ=UTC` | Time zone for `{date}` and `{time}` in file names, set it to your own |
+| `Restart=on-failure` | Restart 5 s after a crash |
+
+More variables: [[Configuration]]. The web UI is enabled without any extra entry; sarah reads custom language files from `/home/pi/sarah/locales/` (see [[Languages]]).
+
+> **Note:** After starting, sarah waits 5 seconds before the saved watchers are loaded and the HTTP server starts (`initializePersistentWatchers`).
+
+## Finding out how sarah is running
+
+```bash
+systemctl status sarah
+PID=$(pgrep -f sarah-pi4)
+cat /proc/$PID/cgroup            # 0::/system.slice/sarah.service → systemd service
+sudo cat /proc/$PID/environ | tr '\0' '\n' | grep -E 'SARAH|TZ'
+```
+
+Without systemd, sarah can be started manually with `sarah.sh` (sets port, scan folder, TLS and time zone).
+
+## Update and rollback
+
+```bash
+cd /home/pi/sarah
+cp sarah-pi4 sarah-pi4.old                 # backup
+mv sarah-pi4.new sarah-pi4                 # new binary, copied as .new via scp beforehand
+sudo systemctl restart sarah
+
+# back to the old version
+mv sarah-pi4.old sarah-pi4 && sudo systemctl restart sarah
+```
+
+`watchers.json` is kept during updates.
+
+## Logs
+
+```bash
+journalctl -u sarah -f
+```
+
+| Message | Meaning |
+| :--- | :--- |
+| `Web UI enabled at /ui/` | Web UI embedded and active |
+| `Web UI not available: frontend was not built into this binary` | Binary built without `mise run ui` |
+| `Web UI disabled (SARAH_UI_ENABLED=false)` | Disabled on purpose |
+| `Initial discovery: Found 1 devices: [...]` | Devices found when the watcher loop starts |
+| `Button Event detected: Device='…', Button='…'` | Button detected |
+| `No watcher configured for button '…'` | Button without a watcher |
+| `Watcher poll error (…): …` | Device not reachable (not connected, busy) |
+| `INFO: Post-scan script '…' finished successfully` | Post-scan script ok |
+
+> **Note:** The device list of the watcher loop is determined only once at startup. A scanner connected later requires a restart of the service.
+
+> ⚠️ **Security:** sarah has no authentication. Anyone who can reach the port can scan and change watchers. Only run it in your own network or behind a reverse proxy with authentication. With nginx, disable buffering for `/events` (sarah sends `X-Accel-Buffering: no`).

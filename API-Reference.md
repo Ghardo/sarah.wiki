@@ -1,0 +1,168 @@
+# API Reference
+
+Base URL: `http://<host>:7575` (port via `SARAH_PORT`). All responses are JSON unless stated otherwise. Errors come as `{"error": "…"}` or `{"message": "…"}`. Examples to try out are in `rest.http`.
+
+## Overview
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| GET | `/` | Text "Hi, i am sarah. Version: …"; browsers are redirected to `/ui/` when the UI is enabled |
+| GET | `/version` | `{"version": "…"}` |
+| GET | `/list` | Scanners |
+| GET | `/config?device=…` | Options of a scanner |
+| POST | `/scan` | Start a scan |
+| GET | `/scans/:filename` | Saved file from `SARAH_SCAN_DIR` |
+| GET | `/preview/last` | Last scan from memory |
+| POST | `/watch` | Create or replace a watcher |
+| DELETE | `/watch` | Remove a watcher |
+| DELETE | `/watch/all` | Remove all watchers |
+| GET | `/watch/list` | List watchers |
+| GET | `/events` | Server-Sent Events |
+| GET | `/i18n`, `/i18n/:code` | Languages of the web UI (only with the UI enabled) |
+| GET | `/ui/*` | Web UI (only with the UI enabled) |
+
+> ⚠️ **Security:** There is no authentication. By default CORS allows all origins (`SARAH_ALLOWED_ORIGINS`).
+
+## Devices
+
+### GET /list
+
+```json
+[{"Name": "backend:libusb:001:002", "Vendor": "Vendor", "Model": "Model", "Type": "flatbed scanner"}]
+```
+
+Without scanners: `404 {"message": "No devices found."}`.
+
+### GET /config?device=…
+
+List of SANE options (struct `sane.Option` from `github.com/Ghardo/sane`, field names without JSON tags):
+
+```json
+{
+  "Name": "resolution", "Group": "Scan Mode", "Title": "Scan resolution", "Desc": "…",
+  "Type": 1, "Unit": 4, "Length": 1,
+  "ConstrSet": [4800, 2400, 1200, 600, 300, 150, 100, 75], "ConstrRange": null,
+  "IsActive": true, "IsSettable": true, "IsDetectable": true,
+  "IsAutomatic": false, "IsEmulated": false, "IsAdvanced": false
+}
+```
+
+| Field | Values |
+| :--- | :--- |
+| `Type` | 0 bool, 1 int, 2 fixed (decimal), 3 string, 4 button |
+| `Unit` | 0 none, 1 px, 2 bit, 3 mm, 4 dpi, 5 %, 6 µs |
+| `Length` | Number of values (greater than 1 for arrays, e.g. gamma tables) |
+| `ConstrSet` | allowed values, or `null` |
+| `ConstrRange` | `{"Min", "Max", "Quant"}`, or `null` |
+
+If the watcher currently holds the device open, the options come from that connection. Device not found or busy: `404 {"error": "…"}`.
+
+> **Note:** `/config` only returns the description, not the current values.
+
+## Scanning
+
+### ScanRequest
+
+Shared format for `POST /scan` and `POST /watch`:
+
+| Field | Type | Required | Meaning |
+| :--- | :--- | :--- | :--- |
+| `Device` | string | yes | SANE device name from `/list` |
+| `WatchSensor` | string | for `/watch` | Button from the `Sensors` group, e.g. `file` |
+| `Filename` | string | no | File name template, see [[Watchers-and-Buttons#file-names]] |
+| `NewDoc` | bool | no | Start a new document (`{doc}` +1, `{index}` to 1) |
+| `Options` | object | no | Option name → value |
+
+Values in `Options` must match the option type: `bool` → `true`/`false`, `int` and `fixed` → number, `string` → text. Options that cannot be set are skipped; unknown options abort the scan with an error.
+
+> **Note:** A wrong JSON type (e.g. `"resolution": "300"`) causes a panic in `doScan`, which gin recovers from. The client then gets a `500` without explanation.
+
+### POST /scan
+
+```json
+{
+  "Device": "backend:libusb:001:002",
+  "Filename": "PreviewScan",
+  "Options": {"mode": "Color", "resolution": 300, "tl-x": 0, "tl-y": 0, "br-x": 210, "br-y": 297}
+}
+```
+
+Response after the scan (blocks until the scan is finished):
+
+```json
+{"filename": "PreviewScan.png", "width": 2480, "height": 3507}
+```
+
+The post-scan script then runs in the background. Errors while scanning: `500 {"error": "Internal server error"}`, details in the log.
+
+### GET /scans/:filename
+
+Returns the file as a download as long as it is still in `SARAH_SCAN_DIR`. After the post-scan script it is usually gone (`404`).
+
+### Preview
+
+`GET /preview/last` returns the most recently saved scan as `image/png` from memory, regardless of whether it came from a button, the UI or the API. The file name is in the `X-Scan-Filename` header. Before the first scan: `404`.
+
+## Watchers
+
+### POST /watch
+
+[[API-Reference#scanrequest]] with `WatchSensor`. An existing watcher with the same `Device:WatchSensor` is replaced. Response: `{"message": "Watcher started and saved: <device>:<button>"}`.
+
+### DELETE /watch
+
+```json
+{"Device": "backend:libusb:001:002", "WatchSensor": "extra"}
+```
+
+Unknown watcher: `404`.
+
+### DELETE /watch/all
+
+Removes all watchers. Without watchers: `404`.
+
+### GET /watch/list
+
+```json
+{"active_watchers": [{"config": {"Device": "…", "WatchSensor": "file", "Filename": "…", "NewDoc": true, "Options": {}}, "active": true}]}
+```
+
+`active` is `true` if the watcher is active in the running loop (not just stored in `watchers.json`).
+
+## Events (SSE)
+
+`GET /events` keeps the connection open and sends events in the `event:` / `data:` format:
+
+| Event | Data | When |
+| :--- | :--- | :--- |
+| `hello` | `{"version", "scanning": [scanInfo]}` | right after connecting |
+| `scan-started` | `scanInfo` | scan begins |
+| `scan-completed` | `scanInfo` with `filename`, `width`, `height` | file saved |
+| `scan-failed` | `scanInfo` with `error` | scanning or saving failed |
+| `button-pressed` | `{"device", "sensor", "watcher"}` | button detected, `watcher` = whether a watcher exists |
+| `watchers-changed` | `{}` | watcher created, changed, deleted |
+| `ping` | Unix time | every 25 s |
+
+`scanInfo`:
+
+```json
+{"id": 3, "device": "backend:libusb:001:002", "source": "button", "sensor": "file",
+ "started": "2026-11-06T17:28:38Z", "filename": "scan_1_1_20261106_172838.png", "width": 2480, "height": 3507}
+```
+
+`source` is `button` (watcher) or `api` (UI/REST).
+
+```bash
+curl -N http://raspberrypi.local:7575/events
+```
+
+If a client cannot keep up (buffer of 32 events), events for it are dropped instead of slowing down the watcher loop.
+
+## Languages
+
+| Path | Response |
+| :--- | :--- |
+| `GET /i18n` | `[{"code": "de", "name": "Deutsch"}, {"code": "en", "name": "English"}]` |
+| `GET /i18n/:code` | Contents of the language file, `404` if unknown, `400` for an invalid code |
+
+See [[Languages]].

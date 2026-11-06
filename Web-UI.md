@@ -1,63 +1,63 @@
-# Web-UI
+# Web UI
 
-Die Web-UI liegt unter `http://<host>:7575/ui/`. Ein Browser, der `/` aufruft, wird dorthin umgeleitet. API-Clients bekommen unter `/` weiter den Text „Hi, i am sarah. Version: …“ (Unterscheidung über den `Accept`-Header).
+The web UI is available at `http://<host>:7575/ui/`. A browser requesting `/` is redirected there. API clients still get the text "Hi, i am sarah. Version: …" at `/` (distinguished by the `Accept` header).
 
-Die UI ist mit Vue 3, Vite und TypeScript gebaut (`web/`), ohne UI-Bibliothek, und wird per `go:embed` ins Binary eingebettet (etwa 40 KB gzip). Sie folgt dem Hell-/Dunkel-Modus des Systems und funktioniert auch auf dem Handy.
+The UI is built with Vue 3, Vite and TypeScript (`web/`), without a UI library, and is embedded into the binary via `go:embed` (about 40 KB gzip). It follows the system's light/dark mode and also works on phones.
 
-## Bereiche
+## Sections
 
-| Bereich | Inhalt |
+| Section | Contents |
 | :--- | :--- |
-| **Scannen** | Formular aus den Optionen des Geräts (`/config`), Format-Schnellwahl A4/A5/A6/Letter/Maximal, Dateinamen-Vorlage, `NewDoc`. Nach dem Scan Vorschau, Größe, Auslöser und Download |
-| **Watcher** | Liste mit Status (aktiv, scannt gerade, neues Dokument), Optionen als Chips. Editor zum Anlegen und Bearbeiten |
-| **Geräte** | Gefundene Scanner und alle Optionen als Tabelle (Gruppe, Typ, Werte, Hinweise wie „nur lesbar“, „erweitert“) |
+| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, file name template, `NewDoc`. After the scan: preview, size, trigger and download |
+| **Watchers** | List with status (active, scanning, new document), options as chips. Editor for creating and editing |
+| **Devices** | Found scanners and all options as a table (group, type, values, notes such as "read-only", "advanced") |
 
-Der Bereich steht im URL-Hash (`#scan`, `#watchers`, `#devices`), Lesezeichen und Neuladen funktionieren also.
+The section is kept in the URL hash (`#scan`, `#watchers`, `#devices`), so bookmarks and reloads work.
 
-## Scan-Formular
+## Scan form
 
-- Angezeigt werden aktive, setzbare Optionen mit einem Wert (keine Arrays wie Gamma-Tabellen, keine Sensoren, keine Aktions-Buttons). Erweiterte Optionen lassen sich einblenden.
-- **Leeres Feld = Gerätestandard.** Geschickt werden nur gesetzte Optionen. Der Grund: `/config` liefert nur die Beschreibung der Optionen, nicht ihre aktuellen Werte.
-- Vorbelegung für einen neuen Scan oder Watcher: `mode=Color`, `resolution=300`, Bereich A4, soweit das Gerät es kann.
-- Die Einstellungen merkt sich der Browser je Gerät (`localStorage`).
-- Die Format-Schnellwahl setzt `tl-x`, `tl-y`, `br-x`, `br-y` (in mm) und begrenzt auf den Maximalbereich des Geräts.
+- Shown are active, settable options with a single value (no arrays such as gamma tables, no sensors, no action buttons). Advanced options can be shown on demand.
+- **Empty field = device default.** Only options that are set are sent. The reason: `/config` only returns the description of the options, not their current values.
+- Defaults for a new scan or watcher: `mode=Color`, `resolution=300`, area A4, as far as the device supports it.
+- The browser remembers the settings per device (`localStorage`).
+- The size presets set `tl-x`, `tl-y`, `br-x`, `br-y` (in mm) and are limited to the maximum area of the device.
 
-## Live-Anzeige
+## Live display
 
-Die UI hält eine Verbindung zu `/events` (Server-Sent Events, siehe [[API-Referenz#ereignisse-sse]]). Oben rechts zeigt ein Punkt „live“ bzw. „offline“.
+The UI keeps a connection to `/events` (Server-Sent Events, see [[API-Reference#events-sse]]). A dot in the top right shows "live" or "offline".
 
-| Ereignis | Anzeige |
+| Event | Display |
 | :--- | :--- |
-| Taste ohne Watcher gedrückt | Hinweis „… kein Watcher eingerichtet“. Im offenen Watcher-Editor wird die Taste ausgewählt |
-| Taste mit Watcher gedrückt | Hinweis „Scan startet …“, Scan-Button zeigt „Scan über Taste … läuft“, Watcher-Eintrag „scannt“ |
-| Scan fertig | Vorschau auf der Scan-Seite, auch bei Scans über die Tasten |
-| Scan fehlgeschlagen | Fehlermeldung |
-| Watcher geändert (z. B. in einem anderen Tab) | Liste lädt neu |
+| Button without watcher pressed | Message "… no watcher is set up for it". In an open watcher editor the button is selected |
+| Button with watcher pressed | Message "starting scan …", the scan button shows "Scan via button … in progress", the watcher entry shows "scanning" |
+| Scan finished | Preview on the scan page, also for scans via the buttons |
+| Scan failed | Error message |
+| Watchers changed (e.g. in another tab) | List reloads |
 
-Die Vorschau kommt aus `/preview/last`, weil das Post-Scan-Skript die PNG meist sofort löscht (siehe [[Paperless-Integration]]).
+The preview comes from `/preview/last` because the post-scan script usually deletes the PNG right away (see [[Paperless-Integration]]).
 
-## Abschalten
+## Disabling
 
 ```ini
 Environment="SARAH_UI_ENABLED=false"
 ```
 
-Dann gibt es weder `/ui/` noch `/i18n`, und `/` liefert immer den Text. Die REST-API und `/events` bleiben unverändert.
+Then there is neither `/ui/` nor `/i18n`, and `/` always returns the text. The REST API and `/events` stay unchanged.
 
-## Sprachen
+## Languages
 
-Englisch ist Standard, Deutsch ist eingebaut, weitere Sprachen lassen sich ohne Neubau ergänzen: [[Sprachen]].
+English is the default, German is built in, and more languages can be added without rebuilding: [[Languages]].
 
-## Aufbau der Quellen
+## Source layout
 
-| Datei | Inhalt |
+| File | Contents |
 | :--- | :--- |
-| `web/src/App.vue` | Kopfzeile, Bereiche, Geräte und Optionen laden, Hinweise |
-| `web/src/components/ScanView.vue` | Scan-Formular, Ergebnis |
-| `web/src/components/WatchersView.vue` | Watcher-Liste und Editor |
-| `web/src/components/DevicesView.vue` | Geräte, Optionstabelle |
-| `web/src/components/OptionsForm.vue`, `OptionField.vue` | Formular aus SANE-Optionen |
-| `web/src/api.ts` | REST-Aufrufe, Options-Cache |
-| `web/src/events.ts` | SSE-Client, Live-Zustand |
-| `web/src/i18n.ts` | Sprachen laden, `t()` |
-| `web/src/options.ts` | Filter, Einheiten, Papierformate, Vorbelegung |
+| `web/src/App.vue` | Header, sections, loading devices and options, messages |
+| `web/src/components/ScanView.vue` | Scan form, result |
+| `web/src/components/WatchersView.vue` | Watcher list and editor |
+| `web/src/components/DevicesView.vue` | Devices, option table |
+| `web/src/components/OptionsForm.vue`, `OptionField.vue` | Form built from SANE options |
+| `web/src/api.ts` | REST calls, option cache |
+| `web/src/events.ts` | SSE client, live state |
+| `web/src/i18n.ts` | Loading languages, `t()` |
+| `web/src/options.ts` | Filters, units, paper sizes, defaults |

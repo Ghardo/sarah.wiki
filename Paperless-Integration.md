@@ -1,64 +1,64 @@
-# Paperless-Integration
+# Paperless Integration
 
-sarah ist als Zulieferer für [paperless-ngx](https://docs.paperless-ngx.com) gedacht: Ein Druck auf eine Taste am Scanner reicht, und das Dokument landet als PDF in paperless. sarah selbst kennt paperless nicht. Die Verbindung entsteht über zwei Dinge:
+sarah is meant as a feeder for [paperless-ngx](https://docs.paperless-ngx.com): one press of a button on the scanner is enough and the document ends up in paperless as a PDF. sarah itself knows nothing about paperless. The connection is made by two things:
 
-1. **`SARAH_SCAN_DIR` zeigt auf den Consume-Ordner** von paperless (oder einen Zwischenordner).
-2. **Ein Post-Scan-Skript** (`SARAH_POST_SCAN_PROCESS`) wandelt die PNG von sarah in ein PDF um und legt sie dort ab, wo paperless sie abholt.
+1. **`SARAH_SCAN_DIR` points to the consume folder** of paperless (or an intermediate folder).
+2. **A post-scan script** (`SARAH_POST_SCAN_PROCESS`) converts sarah's PNG into a PDF and puts it where paperless picks it up.
 
-## Datenfluss
+## Data flow
 
 ```mermaid
-%% diagram: paperless-datenfluss
+%% diagram: paperless-data-flow
 flowchart LR
-    taste(["Taste am Scanner"]) --> watcher["sarah<br>Watcher-Loop"]
-    ui(["Web-UI / REST<br>POST /scan"]) --> scan
-    watcher --> scan["doScan()<br>SANE-Scan"]
+    button(["Button on the scanner"]) --> watcher["sarah<br>watcher loop"]
+    ui(["Web UI / REST<br>POST /scan"]) --> scan
+    watcher --> scan["doScan()<br>SANE scan"]
     scan --> png["PNG in<br>SARAH_SCAN_DIR"]
     png --> script["post-process.sh<br>(SARAH_POST_SCAN_PROCESS)"]
-    script -->|"convert PNG → PDF"| consume["PDF im<br>Consume-Ordner"]
-    consume --> paperless(["paperless-ngx<br>Consumer"])
-    script -->|"bei Erfolg"| rm["PNG löschen"]
+    script -->|"convert PNG → PDF"| consume["PDF in the<br>consume folder"]
+    consume --> paperless(["paperless-ngx<br>consumer"])
+    script -->|"on success"| rm["delete PNG"]
 ```
-[Diagramm in groß](diagrams/paperless-datenfluss.svg)
+[Large diagram](diagrams/paperless-data-flow.svg)
 
-## Ablauf eines Tasten-Scans
+## Sequence of a button scan
 
 ```mermaid
-%% diagram: paperless-ablauf
+%% diagram: paperless-sequence
 sequenceDiagram
     participant S as Scanner
-    participant W as sarah Watcher-Loop
+    participant W as sarah watcher loop
     participant D as doScan()
     participant F as SARAH_SCAN_DIR
     participant P as post-process.sh
     participant N as paperless-ngx
 
-    W->>S: Sensor-Optionen abfragen (alle 50 ms)
-    S-->>W: Taste „file“ gedrückt
-    W->>W: Watcher für Gerät:file vorhanden?
-    W->>S: Watcher-Verbindung schließen
-    W->>D: executeWatchedScan() als Goroutine
-    D->>S: Optionen setzen, ReadImage()
-    S-->>D: Bild
-    D->>F: PNG schreiben (Dateiname aus Vorlage)
-    D->>P: Skript starten mit SARAH_SCAN_DIR, SARAH_SCAN_FILENAME
+    W->>S: query sensor options (every 50 ms)
+    S-->>W: button “file” pressed
+    W->>W: watcher for device:file exists?
+    W->>S: close watcher connection
+    W->>D: executeWatchedScan() as goroutine
+    D->>S: set options, ReadImage()
+    S-->>D: image
+    D->>F: write PNG (file name from template)
+    D->>P: start script with SARAH_SCAN_DIR, SARAH_SCAN_FILENAME
     P->>P: convert PNG → PDF
-    P->>N: PDF in den Consume-Ordner
-    P->>F: PNG löschen
-    N->>N: OCR, Ablage
+    P->>N: PDF into the consume folder
+    P->>F: delete PNG
+    N->>N: OCR, filing
 ```
-[Diagramm in groß](diagrams/paperless-ablauf.svg)
+[Large diagram](diagrams/paperless-sequence.svg)
 
-Parallel dazu verschickt sarah die Ereignisse `button-pressed`, `scan-started` und `scan-completed` an die [[Web-UI]] und hält den letzten Scan für die Vorschau im Speicher (siehe [[API-Referenz#vorschau]]).
+At the same time sarah sends the events `button-pressed`, `scan-started` and `scan-completed` to the [[Web-UI]] and keeps the last scan in memory for the preview (see [[API-Reference#preview]]).
 
-## Einrichtung
+## Setup
 
-### 1. Consume-Ordner festlegen
+### 1. Choose the consume folder
 
-Den Ordner, den paperless überwacht, als `SARAH_SCAN_DIR` eintragen. Läuft paperless per docker-compose, ist das der Host-Pfad des Volumes, das im Container auf `/usr/src/paperless/consume` liegt:
+Set the folder paperless watches as `SARAH_SCAN_DIR`. If paperless runs via docker-compose, this is the host path of the volume mounted at `/usr/src/paperless/consume` in the container:
 
 ```yaml
-# docker-compose.yml von paperless (Ausschnitt)
+# docker-compose.yml of paperless (excerpt)
 services:
   webserver:
     volumes:
@@ -66,27 +66,27 @@ services:
 ```
 
 ```ini
-# systemd/sarah.service (Ausschnitt)
+# systemd/sarah.service (excerpt)
 Environment="SARAH_SCAN_DIR=/home/pi/paperless/consume"
 Environment="SARAH_POST_SCAN_PROCESS=/home/pi/sarah/post-process.sh"
 ```
 
-> **Hinweis:** sarah legt `SARAH_SCAN_DIR` beim Start an, falls es fehlt (`os.MkdirAll`, Rechte `0755`).
+> **Note:** sarah creates `SARAH_SCAN_DIR` at startup if it is missing (`os.MkdirAll`, permissions `0755`).
 
-### 2. Post-Scan-Skript einrichten
+### 2. Set up the post-scan script
 
-sarah ruft das Skript nach jedem erfolgreich gespeicherten Scan auf, egal ob er über eine Taste, die Web-UI oder die REST-API ausgelöst wurde. Übergeben werden zusätzlich zur eigenen Umgebung:
+sarah calls the script after every successfully saved scan, whether it was triggered by a button, the web UI or the REST API. In addition to its own environment it passes:
 
-| Variable | Inhalt |
+| Variable | Contents |
 | :--- | :--- |
-| `SARAH_SCAN_DIR` | Verzeichnis des Scans (wie konfiguriert) |
-| `SARAH_SCAN_FILENAME` | Dateiname der PNG, z. B. `scan_1_3_20261106_171050.png` |
+| `SARAH_SCAN_DIR` | Directory of the scan (as configured) |
+| `SARAH_SCAN_FILENAME` | File name of the PNG, e.g. `scan_1_3_20261106_171050.png` |
 
-Ausgabe und Exit-Code des Skripts landen im Log von sarah (`journalctl -u sarah`). Ein Fehler im Skript bricht den Scan nicht ab, die PNG bleibt dann liegen.
+Output and exit code of the script end up in sarah's log (`journalctl -u sarah`). An error in the script does not abort the scan; the PNG then stays where it is.
 
-### Beispiel: PNG → PDF für paperless
+### Example: PNG → PDF for paperless
 
-Im Repository liegt `post-process.sh` nur als **auskommentierte Vorlage**: Wie nachbearbeitet wird, hängt ganz von der eigenen Umgebung ab, deshalb tut das Skript ohne Anpassung nichts. Für den Weg in paperless sieht ein passendes Skript so aus:
+The repository only contains `post-process.sh` as an **empty template**: how scans are post-processed depends entirely on your own setup, so the script does nothing until you adapt it. For paperless, a suitable script looks like this:
 
 ```bash
 #!/bin/bash
@@ -110,64 +110,64 @@ if [[ "$SARAH_SCAN_FILENAME" == *.png ]] || [[ "$SARAH_SCAN_FILENAME" == *.PNG ]
     convert "$INPUT_FILE" "$pdf_filepath" &>> "$LOGFILE"
 
     if [ $? -eq 0 ]; then
-        echo "Erfolgreich konvertiert nach: $pdf_filepath" >> $LOGFILE
+        echo "Converted successfully to: $pdf_filepath" >> $LOGFILE
         rm -v "$INPUT_FILE" &>> "$LOGFILE"
     else
-        echo "Fehler bei der Konvertierung von $INPUT_FILE" >> $LOGFILE
+        echo "Conversion of $INPUT_FILE failed" >> $LOGFILE
     fi
 fi
 ```
 
-Ablauf:
+Flow:
 
 ```mermaid
-%% diagram: post-process-ablauf
+%% diagram: post-process-flow
 flowchart TD
-    start(["Aufruf durch sarah"]) --> log["Umgebung in<br>/tmp/post-process.log schreiben"]
-    log --> png{"Endung .png<br>oder .PNG?"}
-    png -->|nein| ende(["Ende, nichts zu tun"])
-    png -->|ja| ziel["Ziel: CONSUME_FOLDER/name.pdf"]
-    ziel --> convert["convert PNG → PDF"]
-    convert --> ok{"Exit-Code 0?"}
-    ok -->|ja| rm["PNG löschen"]
-    ok -->|nein| fehler["Fehler ins Log,<br>PNG bleibt liegen"]
-    rm --> ende2(["Ende"])
-    fehler --> ende2
+    start(["Called by sarah"]) --> log["Write environment to<br>/tmp/post-process.log"]
+    log --> png{"Extension .png<br>or .PNG?"}
+    png -->|no| done(["Done, nothing to do"])
+    png -->|yes| target["Target: CONSUME_FOLDER/name.pdf"]
+    target --> convert["convert PNG → PDF"]
+    convert --> ok{"Exit code 0?"}
+    ok -->|yes| rm["Delete PNG"]
+    ok -->|no| error["Error to log,<br>PNG stays"]
+    rm --> done2(["Done"])
+    error --> done2
 ```
-[Diagramm in groß](diagrams/post-process-ablauf.svg)
+[Large diagram](diagrams/post-process-flow.svg)
 
-`CONSUME_FOLDER` an die eigene Umgebung anpassen. Das Skript als `post-process.sh` neben das Binary legen, ausführbar machen (`chmod +x`) und in `SARAH_POST_SCAN_PROCESS` eintragen.
+Adjust `CONSUME_FOLDER` to your setup. Put the script next to the binary as `post-process.sh`, make it executable (`chmod +x`) and set it in `SARAH_POST_SCAN_PROCESS`.
 
-**Warum die PNG gelöscht wird:** paperless verarbeitet auch PNG-Dateien. Liegt `SARAH_SCAN_DIR` im Consume-Ordner und bliebe die PNG neben dem PDF liegen, würde paperless jedes Dokument doppelt importieren. Deshalb löscht das Skript die PNG, sobald die Umwandlung geklappt hat.
+**Why the PNG is deleted:** paperless also processes PNG files. If `SARAH_SCAN_DIR` is the consume folder and the PNG stayed next to the PDF, paperless would import every document twice. That is why the script deletes the PNG as soon as the conversion has succeeded.
 
-> **Hinweis:** Weil die PNG kurz nach dem Scan verschwindet, liefert `/scans/:filename` meist 404. Die Web-UI zeigt die Vorschau deshalb aus dem Speicher von sarah (`/preview/last`).
+> **Note:** Because the PNG disappears shortly after the scan, `/scans/:filename` usually returns 404. The web UI therefore shows the preview from sarah's memory (`/preview/last`).
 
-### 3. Dateinamen steuern
+### 3. Control the file names
 
-Der Dateiname kommt aus der Vorlage im Feld `Filename` des Scans bzw. Watchers (Details in [[Watcher-und-Tasten#dateinamen]]). Das Skript bekommt ihn in `SARAH_SCAN_FILENAME` und kann daran z. B. unterschiedliche Ziele festmachen:
+The file name comes from the template in the `Filename` field of the scan or watcher (details in [[Watchers-and-Buttons#file-names]]). The script receives it in `SARAH_SCAN_FILENAME` and can use it, for example, to choose different targets:
 
-| Vorlage | Ergebnis |
+| Template | Result |
 | :--- | :--- |
-| *(leer)* | `scan_7_20261106_171050.png` |
+| *(empty)* | `scan_7_20261106_171050.png` |
 | `scan_{doc}_{index}_{date}_{time}` | `scan_3_1_20261106_171050.png` |
 
-## Voraussetzungen auf dem Pi
+## Requirements on the Pi
 
-| Was | Warum |
+| What | Why |
 | :--- | :--- |
-| ImageMagick (`convert`) | Umwandlung PNG → PDF im Skript |
-| Schreibrechte des Dienst-Benutzers (`User=pi`) auf `SARAH_SCAN_DIR` und den Consume-Ordner | sarah schreibt die PNG, das Skript das PDF |
-| paperless darf die Dateien lesen und löschen | Der Consumer entfernt verarbeitete Dateien aus dem Consume-Ordner. Bei Docker `USERMAP_UID`/`USERMAP_GID` passend zum Benutzer von sarah setzen |
-| Gruppe `scanner` (`Group=scanner` in der Unit) | Zugriff auf den USB-Scanner |
+| ImageMagick (`convert`) | PNG → PDF conversion in the script |
+| Write permissions of the service user (`User=pi`) on `SARAH_SCAN_DIR` and the consume folder | sarah writes the PNG, the script the PDF |
+| paperless may read and delete the files | The consumer removes processed files from the consume folder. With Docker, set `USERMAP_UID`/`USERMAP_GID` to match sarah's user |
+| Group `scanner` (`Group=scanner` in the unit) | Access to the USB scanner |
 
-> **Hinweis:** Bricht `convert` mit „attempt to perform an operation not allowed by the security policy `PDF`“ ab, verbietet die ImageMagick-Policy das Schreiben von PDFs. Dann in `/etc/ImageMagick-6/policy.xml` die Zeile für `pattern="PDF"` auf `rights="read|write"` setzen, oder im Skript `img2pdf` statt `convert` verwenden (verlustfrei, schneller).
+> **Note:** If `convert` fails with "attempt to perform an operation not allowed by the security policy `PDF`", the ImageMagick policy forbids writing PDFs. In that case set the line for `pattern="PDF"` in `/etc/ImageMagick-6/policy.xml` to `rights="read|write"`, or use `img2pdf` instead of `convert` in the script (lossless, faster).
 
-## Fehlersuche
+## Troubleshooting
 
-| Symptom | Prüfen |
+| Symptom | Check |
 | :--- | :--- |
-| Taste löst nichts aus | Web-UI → Watcher: Hinweis „kein Watcher eingerichtet“? Dann Watcher für diese Taste anlegen. Log: `journalctl -u sarah -f` |
-| PNG bleibt im Consume-Ordner liegen | `/tmp/post-process.log` und `journalctl -u sarah`: Fehler von `convert`? Skript ausführbar (`chmod +x`)? |
-| paperless importiert doppelt (PNG und PDF) | Das Skript löscht die PNG nur nach erfolgreicher Umwandlung, siehe Zeile darüber |
-| PDF kommt nicht in paperless an | Liegt es im Consume-Ordner? Rechte für den paperless-Container? Log des paperless-Consumers |
-| Kein Post-Processing | `SARAH_POST_SCAN_PROCESS` gesetzt? Bei Tasten-Scans loggt sarah sonst „No post-scan process configured.“ |
+| Button does nothing | Web UI → Watchers: message "no watcher is set up for it"? Then create a watcher for this button. Log: `journalctl -u sarah -f` |
+| PNG stays in the consume folder | `/tmp/post-process.log` and `journalctl -u sarah`: error from `convert`? Script executable (`chmod +x`)? |
+| paperless imports twice (PNG and PDF) | The script deletes the PNG only after a successful conversion, see the row above |
+| PDF does not arrive in paperless | Is it in the consume folder? Permissions for the paperless container? Log of the paperless consumer |
+| No post-processing | Is `SARAH_POST_SCAN_PROCESS` set? Otherwise sarah logs "No post-scan process configured." for button scans |

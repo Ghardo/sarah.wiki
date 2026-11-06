@@ -1,5 +1,7 @@
 # sarah
 
+**sarah** – **SA**ne **R**est **A**pi (the *h* is just there to make it readable)
+
 sarah is a small service for the Raspberry Pi that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-scan script it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
 
 ## Features

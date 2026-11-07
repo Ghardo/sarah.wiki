@@ -4,6 +4,7 @@ Reconstructed from the development history. The changes from 2026 on were develo
 
 | Date | Change |
 | :--- | :--- |
+| 2026-11-07 | Version 2.6.0: preview scan `POST /preview` (whole bed, about 75 dpi, no file, no post-scan script) and area selection as a rectangle with corner handles in the web UI |
 | 2026-11-06 | Beeper removed (feedback now comes through the web UI) |
 | 2026-11-06 | Web UI (Vue 3) at `/ui/`, Server-Sent Events `/events`, preview `/preview/last`, languages at runtime (`/i18n`, `SARAH_LOCALES_DIR`), mise tasks, `build-pi.sh` |
 | 2026-11-06 | Fixed locking between watcher and scans: fixed lock order, no more use of closed connections, `/config` without "device busy" |
@@ -25,5 +26,6 @@ flowchart TD
     b --> c["Locking fixed"]
     c --> d["Web UI, SSE, languages"]
     d --> e["Beeper removed"]
+    e --> f["2.6.0: preview scan,<br>area selection"]
 ```
 [Large diagram](diagrams/changelog-timeline.svg)

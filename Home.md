@@ -8,7 +8,7 @@ sarah is a small service for the Raspberry Pi that makes SANE scanners usable th
 
 - **Button watchers:** a dedicated scan with fixed options and a file name template per scanner button (e.g. `file`, `extra`). Watchers survive restarts (`watchers.json`).
 - **REST API:** query devices and options, scan, manage watchers.
-- **Web UI** at `/ui/` (Vue 3, embedded in the binary, can be disabled): scan form built from the device options, watcher editor, device overview.
+- **Web UI** at `/ui/` (Vue 3, embedded in the binary, can be disabled): scan form built from the device options, scan area as a rectangle over a preview scan, watcher editor, device overview.
 - **Live events** via Server-Sent Events (`/events`): button pressed, scan started, finished, failed.
 - **Post-scan script** after every scan, e.g. PNG → PDF into the paperless consume folder.
 - **Languages** of the web UI as JSON files, extensible at runtime (built in: English, German).
@@ -55,6 +55,7 @@ sarah/
 ├── src/
 │   ├── sarah.go          # main, configuration, REST handlers, watcher loop, scan
 │   ├── events.go         # Server-Sent Events, running scans
+│   ├── preview.go        # preview scan for the area selection
 │   ├── ui.go             # serving the web UI, preview of the last scan
 │   ├── i18n.go           # language files (built in + SARAH_LOCALES_DIR)
 │   ├── locales/          # en.json, de.json (embedded)

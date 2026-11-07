@@ -8,7 +8,7 @@ The UI is built with Vue 3, Vite and TypeScript (`web/`), without a UI library, 
 
 | Section | Contents |
 | :--- | :--- |
-| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, file name template, `NewDoc`. After the scan: preview, size, trigger and download |
+| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, area selection via "Preview", file name template, `NewDoc`. After the scan: preview, size, trigger and download |
 | **Watchers** | List with status (active, scanning, new document), options as chips. Editor for creating and editing |
 | **Devices** | Found scanners and all options as a table (group, type, values, notes such as "read-only", "advanced") |
 
@@ -21,6 +21,46 @@ The section is kept in the URL hash (`#scan`, `#watchers`, `#devices`), so bookm
 - Defaults for a new scan or watcher: `mode=Color`, `resolution=300`, area A4, as far as the device supports it.
 - The browser remembers the settings per device (`localStorage`).
 - The size presets set `tl-x`, `tl-y`, `br-x`, `br-y` (in mm) and are limited to the maximum area of the device.
+
+## Scan area
+
+If the device describes its area in mm (`tl-x`, `tl-y`, `br-x`, `br-y` with unit mm and a range), a **Preview** button sits next to the size presets. The area selection is hidden by default. The button shows it below the size presets (`AreaSelect.vue`) and scans a preview right away the first time. A second click hides it again, so does switching the device.
+
+- The preview fetches an image of the whole bed at about 75 dpi via [[API-Reference#post-preview]]. **Rescan preview** fetches a new one. The image stays in the browser only (object URL) and is dropped when the device changes. Without a preview the bed is shown empty, selecting still works.
+- **Draw a rectangle:** click on a free spot and drag.
+- **Adjust:** all four corners have a handle. Dragging a corner past the opposite one flips the rectangle.
+- **Move:** grab inside the rectangle and drag.
+- **Edges:** the rectangle always stays on the bed. Corners are clamped to the bed, and moving is limited so the whole rectangle stays inside. Stored values outside the bed (e.g. from another device) are clamped when shown.
+- Areas narrower or lower than 5 mm are discarded on release and the previous area stays (protection against accidental clicks).
+- The values go straight into `tl-x` … `br-y` (rounded to 0.1 mm). The form fields and size presets follow. A custom area matches no preset, so none is highlighted then. **Whole area** selects everything.
+- If a feeder is selected as `source` (value contains `ADF`, `Feeder`, `Duplex` or `Einzug`), no preview is scanned and the button in the area is disabled.
+- On touch devices the handles are larger, and dragging does not scroll the page (`touch-action: none`).
+
+```mermaid
+%% diagram: preview-sequence
+sequenceDiagram
+    participant U as User
+    participant V as ScanView / AreaSelect
+    participant P as POST /preview
+    participant D as scanDevice()
+
+    U->>V: Preview (next to the size presets)
+    V->>V: show area selection
+    V->>P: Device, options from the form
+    P->>P: beginScan(source=preview) → scan-started
+    P->>D: previewOptions(): whole bed, about 75 dpi, preview=true
+    D-->>P: PNG
+    P->>P: done() → scan-completed without a file
+    P-->>V: image/png
+    V->>V: show image below the rectangle
+    U->>V: drag rectangle, adjust corners
+    V->>V: set tl-x, tl-y, br-x, br-y (clamped to the bed)
+    U->>V: Scan
+    V->>V: POST /scan with the selected area
+```
+[Large diagram](diagrams/preview-sequence.svg)
+
+Converting pixels to mm is simple because the preview always shows the whole bed: `mm = min + px / width × (max − min)`, the same for y. The view has the aspect ratio of the bed and the image is stretched onto it.
 
 ## Live display
 
@@ -53,11 +93,12 @@ English is the default, German is built in, and more languages can be added with
 | File | Contents |
 | :--- | :--- |
 | `web/src/App.vue` | Header, sections, loading devices and options, messages |
-| `web/src/components/ScanView.vue` | Scan form, result |
+| `web/src/components/ScanView.vue` | Scan form, preview scan, result |
+| `web/src/components/AreaSelect.vue` | Scan area: rectangle with corner handles, moving, clamping to the bed |
 | `web/src/components/WatchersView.vue` | Watcher list and editor |
 | `web/src/components/DevicesView.vue` | Devices, option table |
 | `web/src/components/OptionsForm.vue`, `OptionField.vue` | Form built from SANE options |
 | `web/src/api.ts` | REST calls, option cache |
 | `web/src/events.ts` | SSE client, live state |
 | `web/src/i18n.ts` | Loading languages, `t()` |
-| `web/src/options.ts` | Filters, units, paper sizes, defaults |
+| `web/src/options.ts` | Filters, units, paper sizes, scan bed (`scanBed`), defaults |

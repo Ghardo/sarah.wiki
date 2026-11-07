@@ -17,6 +17,7 @@ flowchart LR
         sarah["sarah.go<br>main, REST, watcher loop, doScan"]
         events["events.go<br>eventBroker, scanInfo"]
         ui["ui.go<br>/ui/, /preview/last"]
+        preview["preview.go<br>POST /preview"]
         i18n["i18n.go<br>/i18n"]
         locales[("locales/*.json")]
         dist[("ui/dist")]
@@ -35,6 +36,8 @@ flowchart LR
     locales -.->|"go:embed"| i18n
     sarah --> events
     sarah --> ui
+    sarah --> preview
+    preview -->|"scanDevice()"| sarah
     sarah --> sane --> scanner
 ```
 [Large diagram](diagrams/architecture-modules.svg)
@@ -43,7 +46,8 @@ The path from the scan via `SARAH_SCAN_DIR` and the post-scan script to paperles
 
 | File | Responsibility |
 | :--- | :--- |
-| `src/sarah.go` | `main`, `loadConfig`, routes, REST handlers, `globalWatcherLoop`, `doScan`, `generateFilename`, `watchers.json` |
+| `src/sarah.go` | `main`, `loadConfig`, routes, REST handlers, `globalWatcherLoop`, `doScan` / `scanDevice`, `generateFilename`, `watchers.json` |
+| `src/preview.go` | `POST /preview`: `previewOptions` (whole bed, about 75 dpi, `preview=true`), `closestAllowed` |
 | `src/events.go` | `eventBroker` (SSE), `beginScan` / `done` / `fail`, running scans |
 | `src/ui.go` | Embedding `//go:embed all:ui`, serving `/ui/*` with SPA fallback, `storeLastScan` / `/preview/last` |
 | `src/i18n.go` | Embedding `//go:embed locales/*.json`, `/i18n` and `/i18n/:code` with `SARAH_LOCALES_DIR` |
@@ -81,7 +85,7 @@ Rules:
 
 - **Fixed order:** always `saneDeviceMutex` first, then `watcherConnMutex`. The helpers `currentWatcherConn()` and `takeWatcherConn()` assume that `saneDeviceMutex` is held.
 - **Never use closed connections:** whoever closes a watcher connection first removes it from the map with `takeWatcherConn()`. The loop checks under the lock whether its connection is still the current one.
-- **Close and open under one lock:** `doScan` closes the watcher connection and opens the device without releasing the lock in between. This way the loop cannot grab the device again.
+- **Close and open under one lock:** `scanDevice` (used by `doScan` and the preview scan) closes the watcher connection and opens the device without releasing the lock in between. This way the loop cannot grab the device again.
 - **`/config`** reuses the open watcher connection instead of opening the device a second time ("device busy").
 
 ```mermaid

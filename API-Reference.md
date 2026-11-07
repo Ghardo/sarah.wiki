@@ -12,6 +12,7 @@ Base URL: `http://<host>:7575` (port via `SARAH_PORT`). All responses are JSON u
 | GET | `/config?device=…` | Options of a scanner |
 | POST | `/scan` | Start a scan |
 | GET | `/scans/:filename` | Saved file from `SARAH_SCAN_DIR` |
+| POST | `/preview` | Preview of the whole bed (PNG), without a file or post-scan script |
 | GET | `/preview/last` | Last scan from memory |
 | POST | `/watch` | Create or replace a watcher |
 | DELETE | `/watch` | Remove a watcher |
@@ -99,7 +100,29 @@ The post-scan script then runs in the background. Errors while scanning: `500 {"
 
 Returns the file as a download as long as it is still in `SARAH_SCAN_DIR`. After the post-scan script it is usually gone (`404`).
 
-### Preview
+### POST /preview
+
+Preview scan for the area selection in the [[Web-UI#scan-area]]. Body as in [[API-Reference#scanrequest]], only `Device` and `Options` (e.g. `mode`, `source`) are used. sarah changes the options before scanning (`previewOptions` in `src/preview.go`):
+
+| Option | Value in the preview |
+| :--- | :--- |
+| `tl-x`, `tl-y` | device minimum |
+| `br-x`, `br-y` | device maximum (whole bed) |
+| `resolution` | allowed value closest to 75 dpi |
+| `preview` | `true` if the backend has this option |
+| all others | as passed |
+
+Response: the image as `image/png`. **No file** is saved, no post-scan script runs and `/preview/last` is not overwritten. Errors: `400` (invalid body, `Device` missing), `500 {"error": "…"}`.
+
+```bash
+curl -X POST http://raspberrypi.local:7575/preview \
+  -H 'Content-Type: application/json' \
+  -d '{"Device":"backend:libusb:001:002","Options":{"mode":"Gray"}}' -o preview.png
+```
+
+> **Note:** On a document feeder (ADF) the preview would pull a sheet through. The web UI disables the button then, the API does not check this.
+
+### GET /preview/last
 
 `GET /preview/last` returns the most recently saved scan as `image/png` from memory, regardless of whether it came from a button, the UI or the API. The file name is in the `X-Scan-Filename` header. Before the first scan: `404`.
 
@@ -150,7 +173,7 @@ Removes all watchers. Without watchers: `404`.
  "started": "2026-11-06T17:28:38Z", "filename": "scan_1_1_20261106_172838.png", "width": 2480, "height": 3507}
 ```
 
-`source` is `button` (watcher) or `api` (UI/REST).
+`source` is `button` (watcher), `api` (UI/REST) or `preview` (preview scan). With `preview`, `scan-completed` has no `filename`. The web UI does not show such scans as a result, it only uses them to show the device as busy.
 
 ```bash
 curl -N http://raspberrypi.local:7575/events

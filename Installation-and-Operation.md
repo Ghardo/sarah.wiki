@@ -26,6 +26,7 @@ Environment="SARAH_CERT_FILE="
 Environment="SARAH_KEY_FILE="
 Environment="TZ=UTC"
 Environment="SARAH_POST_SCAN_PROCESS=/home/pi/sarah/post-process.sh"
+Environment="SARAH_POLL_INTERVAL=50ms"
 
 [Install]
 WantedBy=multi-user.target
@@ -46,9 +47,9 @@ sudo systemctl enable --now sarah
 | `TZ=UTC` | Time zone for `{date}` and `{time}` in file names, set it to your own |
 | `Restart=on-failure` | Restart 5 s after a crash |
 
-More variables: [[Configuration]]. The web UI is enabled without any extra entry; sarah reads custom language files from `/home/pi/sarah/locales/` (see [[Languages]]).
+More variables, including the fine tuning such as `SARAH_POLL_INTERVAL`: [[Configuration]]. Variables for the post-scan script (e.g. `PDF_TARGET_DIR`, `KEEP_IMAGE` of the example script) go here as well, the script inherits the environment (see [[Paperless-Integration#3-set-up-the-post-scan-script]]). The web UI is enabled without any extra entry; sarah reads custom language files from `/home/pi/sarah/locales/` (see [[Languages]]).
 
-> **Note:** After starting, sarah waits 5 seconds before the saved watchers are loaded and the HTTP server starts (`initializePersistentWatchers`).
+> **Note:** After starting, sarah waits `SARAH_WATCHER_START_DELAY` (default 5 seconds) before the saved watchers are loaded and the HTTP server starts (`initializePersistentWatchers`).
 
 ## Finding out how sarah is running
 

@@ -4,6 +4,9 @@ Reconstructed from the development history. The changes from 2026 on were develo
 
 | Date | Change |
 | :--- | :--- |
+| 2026-11-07 | Version 2.8.0: fixed timings and defaults configurable via environment variables (`SARAH_POLL_INTERVAL`, cooldowns, error limit, start delay, preview resolution, JPEG quality, file name template, date/time format, file permissions, SSE ping), `GET /defaults` for the web UI |
+| 2026-11-07 | Version 2.7.0: scans as PNG or JPEG (quality 1–100) per scan and watcher, in API and web UI. Resolution in the metadata (PNG `pHYs`, JPEG JFIF) |
+| 2026-11-07 | Web UI: technical option names only in the tooltip, LF line endings everywhere |
 | 2026-11-07 | Version 2.6.0: preview scan `POST /preview` (whole bed, about 75 dpi, no file, no post-scan script) and area selection as a rectangle with corner handles in the web UI |
 | 2026-11-06 | Beeper removed (feedback now comes through the web UI) |
 | 2026-11-06 | Web UI (Vue 3) at `/ui/`, Server-Sent Events `/events`, preview `/preview/last`, languages at runtime (`/i18n`, `SARAH_LOCALES_DIR`), mise tasks, `build-pi.sh` |
@@ -27,5 +30,7 @@ flowchart TD
     c --> d["Web UI, SSE, languages"]
     d --> e["Beeper removed"]
     e --> f["2.6.0: preview scan,<br>area selection"]
+    f --> g["2.7.0: PNG/JPEG,<br>dpi in the metadata"]
+    g --> h["2.8.0: fine tuning<br>via environment variables"]
 ```
 [Large diagram](diagrams/changelog-timeline.svg)

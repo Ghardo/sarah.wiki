@@ -8,8 +8,8 @@ The UI is built with Vue 3, Vite and TypeScript (`web/`), without a UI library, 
 
 | Section | Contents |
 | :--- | :--- |
-| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, area selection via "Preview", file name template, `NewDoc`. After the scan: preview, size, trigger and download |
-| **Watchers** | List with status (active, scanning, new document), options as chips. Editor for creating and editing |
+| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, area selection via "Preview", file name template, `NewDoc`, file format PNG/JPEG with quality. After the scan: preview, size, trigger and download |
+| **Watchers** | List with status (active, scanning, new document) and file format (`PNG`, `JPEG 80`), options as chips. Editor for creating and editing |
 | **Devices** | Found scanners and all options as a table (group, type, values, notes such as "read-only", "advanced") |
 
 The section is kept in the URL hash (`#scan`, `#watchers`, `#devices`), so bookmarks and reloads work.
@@ -22,11 +22,21 @@ The section is kept in the URL hash (`#scan`, `#watchers`, `#devices`), so bookm
 - The browser remembers the settings per device (`localStorage`).
 - The size presets set `tl-x`, `tl-y`, `br-x`, `br-y` (in mm) and are limited to the maximum area of the device.
 
+## File format
+
+In the **File** section of the scan form and the watcher editor (`FormatFields.vue`):
+
+- **File format:** PNG (lossless) or JPEG (compressed).
+- **JPEG quality:** slider and number field 1–100, only visible for JPEG. Lower = smaller file.
+- sarah appends the extension `.png` or `.jpg` to the file name template to match.
+
+The UI fetches the defaults for new scans and watchers (JPEG quality, placeholder of the file name template) from `GET /defaults` before the first render (`defaults.ts`). They can therefore be changed via `SARAH_JPEG_QUALITY` and `SARAH_FILENAME_TEMPLATE` without rebuilding the UI. If sarah is older or not reachable, the built-in values apply (85, `scan_{index}_{date}_{time}`). See [[Configuration#fine-tuning]].
+
 ## Scan area
 
 If the device describes its area in mm (`tl-x`, `tl-y`, `br-x`, `br-y` with unit mm and a range), a **Preview** button sits next to the size presets. The area selection is hidden by default. The button shows it below the size presets (`AreaSelect.vue`) and scans a preview right away the first time. A second click hides it again, so does switching the device.
 
-- The preview fetches an image of the whole bed at about 75 dpi via [[API-Reference#post-preview]]. **Rescan preview** fetches a new one. The image stays in the browser only (object URL) and is dropped when the device changes. Without a preview the bed is shown empty, selecting still works.
+- The preview fetches an image of the whole bed at about `SARAH_PREVIEW_RESOLUTION` (default 75 dpi) via [[API-Reference#post-preview]]. **Rescan preview** fetches a new one. The image stays in the browser only (object URL) and is dropped when the device changes. Without a preview the bed is shown empty, selecting still works.
 - **Draw a rectangle:** click on a free spot and drag.
 - **Adjust:** all four corners have a handle. Dragging a corner past the opposite one flips the rectangle.
 - **Move:** grab inside the rectangle and drag.
@@ -48,7 +58,7 @@ sequenceDiagram
     V->>V: show area selection
     V->>P: Device, options from the form
     P->>P: beginScan(source=preview) → scan-started
-    P->>D: previewOptions(): whole bed, about 75 dpi, preview=true
+    P->>D: previewOptions(): whole bed, SARAH_PREVIEW_RESOLUTION, preview=true
     D-->>P: PNG
     P->>P: done() → scan-completed without a file
     P-->>V: image/png
@@ -74,7 +84,7 @@ The UI keeps a connection to `/events` (Server-Sent Events, see [[API-Reference#
 | Scan failed | Error message |
 | Watchers changed (e.g. in another tab) | List reloads |
 
-The preview comes from `/preview/last` because the post-scan script usually deletes the PNG right away (see [[Paperless-Integration]]).
+The preview comes from `/preview/last` because the post-scan script usually deletes the image right away (see [[Paperless-Integration]]).
 
 ## Disabling
 
@@ -96,9 +106,11 @@ English is the default, German is built in, and more languages can be added with
 | `web/src/components/ScanView.vue` | Scan form, preview scan, result |
 | `web/src/components/AreaSelect.vue` | Scan area: rectangle with corner handles, moving, clamping to the bed |
 | `web/src/components/WatchersView.vue` | Watcher list and editor |
+| `web/src/components/FormatFields.vue` | File format and JPEG quality (scan and watcher) |
 | `web/src/components/DevicesView.vue` | Devices, option table |
 | `web/src/components/OptionsForm.vue`, `OptionField.vue` | Form built from SANE options |
 | `web/src/api.ts` | REST calls, option cache |
 | `web/src/events.ts` | SSE client, live state |
+| `web/src/defaults.ts` | Defaults from `GET /defaults` |
 | `web/src/i18n.ts` | Loading languages, `t()` |
 | `web/src/options.ts` | Filters, units, paper sizes, scan bed (`scanBed`), defaults |

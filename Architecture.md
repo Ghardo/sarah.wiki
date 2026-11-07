@@ -10,11 +10,14 @@ flowchart LR
     subgraph web["web/ (Vue 3, Vite)"]
         app["App.vue<br>views, components"]
         apits["api.ts"]
+        defts["defaults.ts"]
         evts["events.ts<br>EventSource"]
         i18nts["i18n.ts"]
     end
     subgraph src["src/ (Go, package main)"]
         sarah["sarah.go<br>main, REST, watcher loop, doScan"]
+        settings["settings.go<br>fine tuning, /defaults"]
+        format["format.go<br>PNG/JPEG, dpi"]
         events["events.go<br>eventBroker, scanInfo"]
         ui["ui.go<br>/ui/, /preview/last"]
         preview["preview.go<br>POST /preview"]
@@ -28,13 +31,17 @@ flowchart LR
     app --> apits
     app --> evts
     app --> i18nts
+    app --> defts
     apits -->|"REST"| sarah
+    defts -->|"GET /defaults"| settings
     evts -->|"GET /events"| events
     i18nts -->|"GET /i18n"| i18n
     web -.->|"pnpm build"| dist
     dist -.->|"go:embed"| ui
     locales -.->|"go:embed"| i18n
     sarah --> events
+    sarah --> settings
+    sarah --> format
     sarah --> ui
     sarah --> preview
     preview -->|"scanDevice()"| sarah
@@ -46,8 +53,10 @@ The path from the scan via `SARAH_SCAN_DIR` and the post-scan script to paperles
 
 | File | Responsibility |
 | :--- | :--- |
-| `src/sarah.go` | `main`, `loadConfig`, routes, REST handlers, `globalWatcherLoop`, `doScan` / `scanDevice`, `generateFilename`, `watchers.json` |
-| `src/preview.go` | `POST /preview`: `previewOptions` (whole bed, about 75 dpi, `preview=true`), `closestAllowed` |
+| `src/sarah.go` | `main`, `loadConfig`, routes, REST handlers, `globalWatcherLoop`, `doScan` / `scanDevice` / `scanResolution`, `generateFilename`, `watchers.json` |
+| `src/settings.go` | `Settings` with all fine tuning values, `loadSettings` (read and validate the environment), `writeScanFile`, `GET /defaults` |
+| `src/format.go` | `normalizeFormat`, `encodeImage` (PNG/JPEG), dpi into the metadata (`pngWithDPI`, `jpegWithDPI`) |
+| `src/preview.go` | `POST /preview`: `previewOptions` (whole bed, `SARAH_PREVIEW_RESOLUTION`, `preview=true`), `closestAllowed` |
 | `src/events.go` | `eventBroker` (SSE), `beginScan` / `done` / `fail`, running scans |
 | `src/ui.go` | Embedding `//go:embed all:ui`, serving `/ui/*` with SPA fallback, `storeLastScan` / `/preview/last` |
 | `src/i18n.go` | Embedding `//go:embed locales/*.json`, `/i18n` and `/i18n/:code` with `SARAH_LOCALES_DIR` |
@@ -62,10 +71,10 @@ sequenceDiagram
     participant W as globalWatcherLoop
     participant H as gin
 
-    M->>M: loadConfig(), create SARAH_SCAN_DIR
+    M->>M: loadConfig() with loadSettings(), create SARAH_SCAN_DIR
     M->>S: sane.Init()
-    M->>M: initializePersistentWatchers() (wait 5 s, load watchers.json)
-    M->>W: go globalWatcherLoop()
+    M->>M: initializePersistentWatchers() (wait SARAH_WATCHER_START_DELAY, load watchers.json)
+    M->>W: go globalWatcherLoop(SARAH_POLL_INTERVAL)
     W->>S: sane.Devices() once
     M->>H: routes, registerUI() and registerLocales() if enabled
     M->>H: Run() or RunTLS()
@@ -111,9 +120,24 @@ sequenceDiagram
 ```
 [Large diagram](diagrams/scan-vs-watcher.svg)
 
+## Saving a scan
+
+`scanDevice()` sets the options, then reads the actual resolution from the device with `scanResolution()` (`resolution`, with some drivers separate `x-resolution`/`y-resolution`) and returns image and dpi as `scannedImage`. `doScan()` encodes the image with `encodeImage()` in the format of the request:
+
+| Format | Encoding | Metadata |
+| :--- | :--- | :--- |
+| PNG | `image/png` | `pHYs` chunk right after `IHDR` (pixels per metre) |
+| JPEG | `image/jpeg` with `Quality`, grayscale/lineart as single-channel JPEG | JFIF APP0 right after SOI (dpi) |
+
+The Go encoders do not write a resolution themselves, so sarah inserts it into the encoded bytes. `writeScanFile()` writes the file with `SARAH_FILE_MODE`. The preview uses the same path, always as PNG.
+
+## Fine tuning
+
+`loadSettings()` reads all values from [[Configuration#fine-tuning]] at startup into the global variable `settings`, validates them and collects all errors into one message. After that they do not change at runtime. `getDefaults()` serves the values for the web UI at `/defaults`.
+
 ## Events
 
-`events.publish()` distributes to all connected SSE clients. Each client has a channel with 32 slots; if it is full, the event is dropped for that client so the watcher loop never blocks. `beginScan()` assigns a sequential ID and keeps the list of running scans, which new clients receive in the `hello` event.
+`events.publish()` distributes to all connected SSE clients. Each client has a channel with 32 slots; if it is full, the event is dropped for that client so the watcher loop never blocks. Every `SARAH_EVENTS_PING` (25 s) a `ping` is sent. `beginScan()` assigns a sequential ID and keeps the list of running scans, which new clients receive in the `hello` event.
 
 ## Embedding the web UI
 

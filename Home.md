@@ -8,9 +8,11 @@ sarah is a small service for the Raspberry Pi that makes SANE scanners usable th
 
 - **Button watchers:** a dedicated scan with fixed options and a file name template per scanner button (e.g. `file`, `extra`). Watchers survive restarts (`watchers.json`).
 - **REST API:** query devices and options, scan, manage watchers.
+- **PNG or JPEG** per scan and watcher, JPEG with adjustable quality. The resolution is stored in the file, so PDFs get the right page size.
 - **Web UI** at `/ui/` (Vue 3, embedded in the binary, can be disabled): scan form built from the device options, scan area as a rectangle over a preview scan, watcher editor, device overview.
 - **Live events** via Server-Sent Events (`/events`): button pressed, scan started, finished, failed.
-- **Post-scan script** after every scan, e.g. PNG → PDF into the paperless consume folder.
+- **Post-scan script** after every scan, e.g. image → PDF into the paperless consume folder (example script with img2pdf or ImageMagick in the wiki).
+- **Fine tuning** such as the button poll interval, cooldowns, defaults and file permissions via environment variables.
 - **Languages** of the web UI as JSON files, extensible at runtime (built in: English, German).
 - **A single binary** for the Pi 4 (arm64), built in a Podman container.
 
@@ -21,7 +23,7 @@ sarah is a small service for the Raspberry Pi that makes SANE scanners usable th
 | [[Quick-Start]] | Build, deploy to the Pi, first scan |
 | [[Paperless-Integration]] | Consume folder, post-scan script, file names, troubleshooting |
 | [[Installation-and-Operation]] | systemd service, update, rollback, logs |
-| [[Configuration]] | All environment variables |
+| [[Configuration]] | All environment variables, fine tuning |
 | [[Watchers-and-Buttons]] | How buttons are detected, file name templates, counters |
 | [[Web-UI]] | User interface, live display, disabling it |
 | [[Languages]] | Adding language files without rebuilding |
@@ -54,6 +56,8 @@ Or in the browser: `http://raspberrypi.local:7575/ui/`
 sarah/
 ├── src/
 │   ├── sarah.go          # main, configuration, REST handlers, watcher loop, scan
+│   ├── settings.go       # fine tuning from the environment, GET /defaults
+│   ├── format.go         # PNG/JPEG, dpi in the metadata
 │   ├── events.go         # Server-Sent Events, running scans
 │   ├── preview.go        # preview scan for the area selection
 │   ├── ui.go             # serving the web UI, preview of the last scan

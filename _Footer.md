@@ -1,1 +1,1 @@
-sarah · MIT License · Source: `src/sarah.go` · Revision: `8a782b0` (2026-11-07)
+sarah · MIT License · Source: `src/sarah.go` · Revision: `db0b861` (2026-11-08)

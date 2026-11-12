@@ -1,6 +1,6 @@
 # Watchers and Buttons
 
-A **watcher** links a button on the scanner to a scan job. It consists of device, button (`WatchSensor`), options, file name template and `NewDoc`, and is stored in `watchers.json` (see [[Configuration#watchersjson]]).
+A **watcher** links a button on the scanner to a scan job. It consists of device, button (`WatchSensor`), options, file name template, `NewDoc`, file format and post-process (see [[Post-Processes]]), and is stored in `watchers.json` (see [[Configuration#watchersjson]]).
 
 ## How buttons are detected
 

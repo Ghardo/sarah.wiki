@@ -13,12 +13,16 @@ Base URL: `http://<host>:7575` (port via `SARAH_PORT`). All responses are JSON u
 | GET | `/config?device=…` | Options of a scanner |
 | POST | `/scan` | Start a scan |
 | GET | `/scans/:filename` | Saved file from `SARAH_SCAN_DIR` |
-| POST | `/preview` | Preview of the whole bed (always PNG), without a file or post-scan script |
+| POST | `/preview` | Preview of the whole bed (always PNG), without a file or post-process |
 | GET | `/preview/last` | Last scan from memory |
 | POST | `/watch` | Create or replace a watcher |
 | DELETE | `/watch` | Remove a watcher |
 | DELETE | `/watch/all` | Remove all watchers |
 | GET | `/watch/list` | List watchers |
+| GET | `/post-process` | List post-processes |
+| POST | `/post-process` | Create a post-process |
+| PUT / DELETE | `/post-process/:id` | Update / delete a post-process including its file |
+| GET / PUT | `/post-process/:id/file` | Download / upload the file |
 | GET | `/events` | Server-Sent Events |
 | GET | `/i18n`, `/i18n/:code` | Languages of the web UI (only with the UI enabled) |
 | GET | `/ui/*` | Web UI (only with the UI enabled) |
@@ -87,6 +91,7 @@ Shared format for `POST /scan` and `POST /watch`:
 | `NewDoc` | bool | no | Start a new document (`{doc}` +1, `{index}` to 1) |
 | `Format` | string | no | `png` (default, lossless) or `jpeg` (also `jpg`). Case-insensitive |
 | `Quality` | int | no | JPEG quality 1–100, without a value `SARAH_JPEG_QUALITY` (default 85). Ignored for PNG |
+| `PostProcess` | string | no | ID of a post-process (see [[Post-Processes]]), `none` for none, omitted for the default |
 | `Options` | object | no | Option name → value |
 
 sarah rejects an unknown `Format` or a `Quality` outside 1–100 with `400 {"error": "…"}` before scanning. The file extension (`.png` or `.jpg`) follows from the format. In both formats sarah writes the resolution the driver reports after the options were set (PNG `pHYs`, JPEG JFIF), so converters like img2pdf get the right page size.
@@ -119,11 +124,11 @@ As JPEG with quality 80:
 
 results in e.g. `{"filename": "scan_5_20261107_221530.jpg", …}`.
 
-The post-scan script then runs in the background. Errors while scanning: `500 {"error": "Internal server error"}`, details in the log.
+The selected post-process then runs in the background, the response does not wait for it. Errors while scanning: `500 {"error": "Internal server error"}`, details in the log.
 
 ### GET /scans/:filename
 
-Returns the file as a download as long as it is still in `SARAH_SCAN_DIR`. After the post-scan script it is usually gone (`404`).
+Returns the file as a download as long as it is still in `SARAH_SCAN_DIR`. After the post-process it is usually gone (`404`).
 
 ### POST /preview
 
@@ -137,7 +142,7 @@ Preview scan for the area selection in the [[Web-UI#scan-area]]. Body as in [[AP
 | `preview` | `true` if the backend has this option |
 | all others | as passed |
 
-Response: the image as `image/png`. **No file** is saved, no post-scan script runs and `/preview/last` is not overwritten. Errors: `400` (invalid body, `Device` missing), `500 {"error": "…"}`.
+Response: the image as `image/png`. **No file** is saved, no post-process runs and `/preview/last` is not overwritten. Errors: `400` (invalid body, `Device` missing), `500 {"error": "…"}`.
 
 ```bash
 curl -X POST http://raspberrypi.local:7575/preview \
@@ -177,6 +182,64 @@ Removes all watchers. Without watchers: `404`.
 
 `active` is `true` if the watcher is active in the running loop (not just stored in `watchers.json`).
 
+## Post-processes
+
+Background and behaviour: [[Post-Processes]]. An entry in lists and responses:
+
+```json
+{"id": "example", "name": "Example", "description": "…", "default": true, "file": "post-process.sh",
+ "size": 845, "modified": "2026-11-12T13:00:00+01:00", "executable": true}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `id`, `name`, `description`, `default`, `file` | as in `manifest.json` |
+| `size`, `modified` | size and modification time of the file |
+| `executable` | the file has an execute permission |
+| `missing` | `true` if `file` is set but the file is missing |
+
+After every change sarah sends `post-processes-changed`.
+
+### GET /post-process
+
+```json
+{"dir": "/home/pi/sarah/post-process", "processes": [ … ]}
+```
+
+### POST /post-process
+
+```json
+{"name": "PDF", "description": "image → PDF", "default": true}
+```
+
+`name` is required (otherwise `400`). sarah assigns the ID (8 hex characters). Response `201` with the new entry, still without a file. `default: true` removes the default from all other entries.
+
+### PUT /post-process/:id
+
+Body as for `POST`, replaces name, description and default. `default: false` only removes the default from this entry. Unknown ID: `404`.
+
+### DELETE /post-process/:id
+
+Removes the entry and its file. Scans and watchers still selecting it then run without post-process (warning in the log), the web UI sets their selection to the default the next time they are opened.
+
+### GET /post-process/:id/file
+
+The file as a download (`Content-Disposition` with the file name). Without a file: `404`.
+
+### PUT /post-process/:id/file
+
+Multipart upload with the field `file`. Replaces the existing file, sets `0755` and stores the file name in the manifest. If the old file had a different name, it is deleted.
+
+```bash
+curl -X PUT http://raspberrypi.local:7575/post-process/example/file -F file=@to-pdf.sh
+```
+
+| Error | Reason |
+| :--- | :--- |
+| `400` | field `file` missing, invalid name (starting with `.`, `manifest.json`) |
+| `404` | unknown ID |
+| `409` | another entry already uses a file with this name |
+
 ## Events (SSE)
 
 `GET /events` keeps the connection open and sends events in the `event:` / `data:` format:
@@ -189,6 +252,8 @@ Removes all watchers. Without watchers: `404`.
 | `scan-failed` | `scanInfo` with `error` | scanning or saving failed |
 | `button-pressed` | `{"device", "sensor", "watcher"}` | button detected, `watcher` = whether a watcher exists |
 | `watchers-changed` | `{}` | watcher created, changed, deleted |
+| `post-processes-changed` | `{}` | post-process created, changed, deleted, file uploaded |
+| `post-process-finished` | `{"id", "name", "filename", "ok", "error", "output"}` | post-process finished. `output` = last 4000 characters of stdout/stderr |
 | `ping` | Unix time | every `SARAH_EVENTS_PING` (default 25 s) |
 
 `scanInfo`:

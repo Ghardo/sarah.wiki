@@ -2,16 +2,16 @@
 
 **sarah** – **SA**ne **R**est **A**pi (the *h* is just there to make it readable)
 
-sarah is a small service for the Raspberry Pi that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-scan script it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
+sarah is a small service for the Raspberry Pi that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-process it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
 
 ## Features
 
 - **Button watchers:** a dedicated scan with fixed options and a file name template per scanner button (e.g. `file`, `extra`). Watchers survive restarts (`watchers.json`).
 - **REST API:** query devices and options, scan, manage watchers.
 - **PNG or JPEG** per scan and watcher, JPEG with adjustable quality. The resolution is stored in the file, so PDFs get the right page size.
-- **Web UI** at `/ui/` (Vue 3, embedded in the binary, can be disabled): scan form built from the device options, scan area as a rectangle over a preview scan, watcher editor, device overview.
-- **Live events** via Server-Sent Events (`/events`): button pressed, scan started, finished, failed.
-- **Post-scan script** after every scan, e.g. image → PDF into the paperless consume folder (example script with img2pdf or ImageMagick in the wiki).
+- **Web UI** at `/ui/` (Vue 3, embedded in the binary, can be disabled): scan form built from the device options, scan area as a rectangle over a preview scan, watcher editor, post-processes, device overview.
+- **Live events** via Server-Sent Events (`/events`): button pressed, scan started, finished, failed, result of the post-process.
+- **Post-processes** after every scan: any number of executable files (script or binary), one selectable per scan and watcher, one as the default. Managed with download/upload in the web UI. Example for image → PDF into the paperless consume folder (img2pdf or ImageMagick) in the wiki.
 - **Fine tuning** such as the button poll interval, cooldowns, defaults and file permissions via environment variables.
 - **Languages** of the web UI as JSON files, extensible at runtime (built in: English, German).
 - **A single binary** for the Pi 4 (arm64), built in a Podman container.
@@ -21,9 +21,10 @@ sarah is a small service for the Raspberry Pi that makes SANE scanners usable th
 | Page | Contents |
 | :--- | :--- |
 | [[Quick-Start]] | Build, deploy to the Pi, first scan |
-| [[Paperless-Integration]] | Consume folder, post-scan script, file names, troubleshooting |
+| [[Paperless-Integration]] | Consume folder, PDF post-process, file names, troubleshooting |
 | [[Installation-and-Operation]] | systemd service, update, rollback, logs |
 | [[Configuration]] | All environment variables, fine tuning |
+| [[Post-Processes]] | manifest.json, selection, environment variables, PATH, migrating from `SARAH_POST_SCAN_PROCESS` |
 | [[Watchers-and-Buttons]] | How buttons are detected, file name templates, counters |
 | [[Web-UI]] | User interface, live display, disabling it |
 | [[Languages]] | Adding language files without rebuilding |
@@ -59,6 +60,7 @@ sarah/
 │   ├── settings.go       # fine tuning from the environment, GET /defaults
 │   ├── format.go         # PNG/JPEG, dpi in the metadata
 │   ├── events.go         # Server-Sent Events, running scans
+│   ├── postprocess.go    # post-processes: manifest.json, execution, /post-process
 │   ├── preview.go        # preview scan for the area selection
 │   ├── ui.go             # serving the web UI, preview of the last scan
 │   ├── i18n.go           # language files (built in + SARAH_LOCALES_DIR)
@@ -66,7 +68,9 @@ sarah/
 │   └── ui/dist/          # built web UI (not versioned, embedded)
 ├── web/                  # Vue 3 sources of the web UI (Vite, TypeScript)
 ├── systemd/sarah.service # unit for the Pi
-├── post-process.sh       # template for the post-scan script (example in the wiki)
+├── post-process/         # post-processes (SARAH_POST_PROCESS_DIR)
+│   ├── manifest.json     # metadata, default
+│   └── post-process.sh   # default "Example", does nothing
 ├── Dockerfile            # builder image (Debian Bookworm, arm64 cross compiler)
 ├── build-pi.sh           # build inside the builder container
 ├── mise.toml             # tools and tasks (builder, ui, build)

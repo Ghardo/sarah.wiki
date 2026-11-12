@@ -48,7 +48,7 @@ journalctl -u sarah -n 30 --no-pager
 1. Open `http://raspberrypi.local:7575/ui/`.
 2. Under **Scan** choose the paper size (e.g. A4), mode and resolution, then click **Scan**.
 3. Under **Watchers** → **New watcher** press a button on the scanner; it is selected automatically. Set options and the file name template, then save.
-4. To get scans into paperless, set up the post-scan script: [[Paperless-Integration]].
+4. To get scans into paperless, set up a PDF post-process: [[Paperless-Integration]]. Own scripts: [[Post-Processes]].
 
 ## Developing the web UI
 
@@ -57,6 +57,6 @@ cd web
 SARAH_API=http://raspberrypi.local:7575 pnpm dev
 ```
 
-The Vite dev server proxies the API paths (`/version`, `/list`, `/config`, `/scan`, `/watch`, `/preview`, `/events`, `/i18n`) to the given sarah instance. Without `SARAH_API` the target is `http://localhost:7575`.
+The Vite dev server proxies the API paths (`/version`, `/list`, `/config`, `/scan`, `/watch`, `/preview`, `/events`, `/i18n`, `/post-process`) to the given sarah instance. Without `SARAH_API` the target is `http://localhost:7575`.
 
 > **Note:** `typescript` is pinned to 6.x because `vue-tsc` does not work with TypeScript 7 (the native Go version) yet.

@@ -25,7 +25,7 @@ Environment="SARAH_USE_TLS=false"
 Environment="SARAH_CERT_FILE="
 Environment="SARAH_KEY_FILE="
 Environment="TZ=UTC"
-Environment="SARAH_POST_SCAN_PROCESS=/home/pi/sarah/post-process.sh"
+Environment="SARAH_POST_PROCESS_DIR=/home/pi/sarah/post-process"
 Environment="SARAH_POLL_INTERVAL=50ms"
 
 [Install]
@@ -43,11 +43,11 @@ sudo systemctl enable --now sarah
 | Setting | Meaning |
 | :--- | :--- |
 | `Group=scanner` | Access to the USB scanner |
-| `WorkingDirectory` | Relative paths (`watchers.json`, `locales/`) are resolved against it |
+| `WorkingDirectory` | Relative paths (`watchers.json`, `locales/`, `post-process/`) are resolved against it |
 | `TZ=UTC` | Time zone for `{date}` and `{time}` in file names, set it to your own |
 | `Restart=on-failure` | Restart 5 s after a crash |
 
-More variables, including the fine tuning such as `SARAH_POLL_INTERVAL`: [[Configuration]]. Variables for the post-scan script (e.g. `PDF_TARGET_DIR`, `KEEP_IMAGE` of the example script) go here as well, the script inherits the environment (see [[Paperless-Integration#3-set-up-the-post-scan-script]]). The web UI is enabled without any extra entry; sarah reads custom language files from `/home/pi/sarah/locales/` (see [[Languages]]).
+More variables, including the fine tuning such as `SARAH_POLL_INTERVAL`: [[Configuration]]. Variables for post-processes (e.g. `PDF_TARGET_DIR`, `KEEP_IMAGE` of the example script) go here as well, post-processes inherit the environment (see [[Post-Processes#environment-variables]]). The web UI is enabled without any extra entry; sarah reads custom language files from `/home/pi/sarah/locales/` (see [[Languages]]). The service `PATH` is short; interpreters installed with mise etc. need an absolute path in the shebang (see [[Post-Processes#dependencies-and-path]]).
 
 > **Note:** After starting, sarah waits `SARAH_WATCHER_START_DELAY` (default 5 seconds) before the saved watchers are loaded and the HTTP server starts (`initializePersistentWatchers`).
 
@@ -74,7 +74,7 @@ sudo systemctl restart sarah
 mv sarah-pi4.old sarah-pi4 && sudo systemctl restart sarah
 ```
 
-`watchers.json` is kept during updates.
+`watchers.json` and `post-process/` are kept during updates. When updating from 2.8.0 or older to 2.9.0, move the existing script to `post-process/`, see [[Post-Processes#migrating-from-sarah_post_scan_process]].
 
 ## Logs
 
@@ -91,7 +91,9 @@ journalctl -u sarah -f
 | `Button Event detected: Device='…', Button='…'` | Button detected |
 | `No watcher configured for button '…'` | Button without a watcher |
 | `Watcher poll error (…): …` | Device not reachable (not connected, busy) |
-| `INFO: Post-scan script '…' finished successfully` | Post-scan script ok |
+| `Post-processes: 1 configured in …` | Post-process directory at startup |
+| `Post-process '…' finished successfully` | Post-process ok, more messages in [[Post-Processes#log-messages]] |
+| `Note: SARAH_POST_SCAN_PROCESS is no longer used` | Old variable still in the unit, can be removed |
 
 > **Note:** The device list of the watcher loop is determined only once at startup. A scanner connected later requires a restart of the service.
 

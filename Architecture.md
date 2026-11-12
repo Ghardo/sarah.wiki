@@ -13,12 +13,14 @@ flowchart LR
         defts["defaults.ts"]
         evts["events.ts<br>EventSource"]
         i18nts["i18n.ts"]
+        ppts["postprocess.ts"]
     end
     subgraph src["src/ (Go, package main)"]
         sarah["sarah.go<br>main, REST, watcher loop, doScan"]
         settings["settings.go<br>fine tuning, /defaults"]
         format["format.go<br>PNG/JPEG, dpi"]
         events["events.go<br>eventBroker, scanInfo"]
+        pp["postprocess.go<br>manifest.json, runPostProcess,<br>/post-process"]
         ui["ui.go<br>/ui/, /preview/last"]
         preview["preview.go<br>POST /preview"]
         i18n["i18n.go<br>/i18n"]
@@ -26,12 +28,15 @@ flowchart LR
         dist[("ui/dist")]
     end
     sane["github.com/Ghardo/sane<br>cgo → libsane"]
+    ppdir[("SARAH_POST_PROCESS_DIR<br>manifest.json, files")]
     scanner(["USB scanner"])
 
     app --> apits
     app --> evts
     app --> i18nts
     app --> defts
+    app --> ppts
+    ppts -->|"GET /post-process"| pp
     apits -->|"REST"| sarah
     defts -->|"GET /defaults"| settings
     evts -->|"GET /events"| events
@@ -44,12 +49,15 @@ flowchart LR
     sarah --> format
     sarah --> ui
     sarah --> preview
+    sarah -->|"runPostProcess()"| pp
+    pp --> events
+    pp --> ppdir
     preview -->|"scanDevice()"| sarah
     sarah --> sane --> scanner
 ```
 [Large diagram](diagrams/architecture-modules.svg)
 
-The path from the scan via `SARAH_SCAN_DIR` and the post-scan script to paperless is shown in [[Paperless-Integration#data-flow]].
+The path from the scan via `SARAH_SCAN_DIR` and the post-process to paperless is shown in [[Paperless-Integration#data-flow]], the execution of a post-process in [[Post-Processes#execution]].
 
 | File | Responsibility |
 | :--- | :--- |
@@ -57,6 +65,7 @@ The path from the scan via `SARAH_SCAN_DIR` and the post-scan script to paperles
 | `src/settings.go` | `Settings` with all fine tuning values, `loadSettings` (read and validate the environment), `writeScanFile`, `GET /defaults` |
 | `src/format.go` | `normalizeFormat`, `encodeImage` (PNG/JPEG), dpi into the metadata (`pngWithDPI`, `jpegWithDPI`) |
 | `src/preview.go` | `POST /preview`: `previewOptions` (whole bed, `SARAH_PREVIEW_RESOLUTION`, `preview=true`), `closestAllowed` |
+| `src/postprocess.go` | Read/write `manifest.json`, `resolvePostProcess` (selection), `runPostProcess` (sequential execution, environment, event), REST at `/post-process` |
 | `src/events.go` | `eventBroker` (SSE), `beginScan` / `done` / `fail`, running scans |
 | `src/ui.go` | Embedding `//go:embed all:ui`, serving `/ui/*` with SPA fallback, `storeLastScan` / `/preview/last` |
 | `src/i18n.go` | Embedding `//go:embed locales/*.json`, `/i18n` and `/i18n/:code` with `SARAH_LOCALES_DIR` |
@@ -73,6 +82,7 @@ sequenceDiagram
 
     M->>M: loadConfig() with loadSettings(), create SARAH_SCAN_DIR
     M->>S: sane.Init()
+    M->>M: initPostProcesses() (create SARAH_POST_PROCESS_DIR, check manifest.json)
     M->>M: initializePersistentWatchers() (wait SARAH_WATCHER_START_DELAY, load watchers.json)
     M->>W: go globalWatcherLoop(SARAH_POLL_INTERVAL)
     W->>S: sane.Devices() once
@@ -89,6 +99,8 @@ The watcher loop keeps one connection open per device (`watcherConns`). Scans vi
 | :--- | :--- |
 | `saneDeviceMutex` | every access to libsane connections (open, read, scan, close) |
 | `watcherConnMutex` | the `watcherConns` map |
+| `postProcessMutex` | `manifest.json` and the files during changes via the API |
+| `postProcessRunMutex` | execution: only one post-process at a time |
 
 Rules:
 

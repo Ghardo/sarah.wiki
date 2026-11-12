@@ -8,11 +8,12 @@ The UI is built with Vue 3, Vite and TypeScript (`web/`), without a UI library, 
 
 | Section | Contents |
 | :--- | :--- |
-| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, area selection via "Preview", file name template, `NewDoc`, file format PNG/JPEG with quality. After the scan: preview, size, trigger and download |
-| **Watchers** | List with status (active, scanning, new document) and file format (`PNG`, `JPEG 80`), options as chips. Editor for creating and editing |
+| **Scan** | Form built from the device options (`/config`), size presets A4/A5/A6/Letter/Maximum, area selection via "Preview", file name template, `NewDoc`, file format PNG/JPEG with quality, post-process. After the scan: preview, size, trigger and download |
+| **Watchers** | List with status (active, scanning, new document) file format (`PNG`, `JPEG 80`) and post-process (`→ PDF`), options as chips. Editor for creating and editing |
+| **Post-process** | Create, edit and delete post-processes, set the default, download and upload the file. At the bottom an explanation of the environment variables. See [[Post-Processes#web-ui]] |
 | **Devices** | Found scanners and all options as a table (group, type, values, notes such as "read-only", "advanced") |
 
-The section is kept in the URL hash (`#scan`, `#watchers`, `#devices`), so bookmarks and reloads work.
+The section is kept in the URL hash (`#scan`, `#watchers`, `#postprocess`, `#devices`), so bookmarks and reloads work.
 
 ## Scan form
 
@@ -29,6 +30,7 @@ In the **File** section of the scan form and the watcher editor (`FormatFields.v
 - **File format:** PNG (lossless) or JPEG (compressed).
 - **JPEG quality:** slider and number field 1–100, only visible for JPEG. Lower = smaller file.
 - sarah appends the extension `.png` or `.jpg` to the file name template to match.
+- **Post-process** (`PostProcessField.vue`): one of the configured post-processes or "None", the default is preselected, its description below. Without configured post-processes the field is hidden. If a saved process has been deleted, the selection falls back to the default.
 
 The UI fetches the defaults for new scans and watchers (JPEG quality, placeholder of the file name template) from `GET /defaults` before the first render (`defaults.ts`). They can therefore be changed via `SARAH_JPEG_QUALITY` and `SARAH_FILENAME_TEMPLATE` without rebuilding the UI. If sarah is older or not reachable, the built-in values apply (85, `scan_{index}_{date}_{time}`). See [[Configuration#fine-tuning]].
 
@@ -83,8 +85,10 @@ The UI keeps a connection to `/events` (Server-Sent Events, see [[API-Reference#
 | Scan finished | Preview on the scan page, also for scans via the buttons |
 | Scan failed | Error message |
 | Watchers changed (e.g. in another tab) | List reloads |
+| Post-process changed | List and selection fields reload |
+| Post-process failed | Notification with name, file and error |
 
-The preview comes from `/preview/last` because the post-scan script usually deletes the image right away (see [[Paperless-Integration]]).
+The preview comes from `/preview/last` because the post-process usually deletes the image right away (see [[Paperless-Integration]]).
 
 ## Disabling
 
@@ -107,10 +111,13 @@ English is the default, German is built in, and more languages can be added with
 | `web/src/components/AreaSelect.vue` | Scan area: rectangle with corner handles, moving, clamping to the bed |
 | `web/src/components/WatchersView.vue` | Watcher list and editor |
 | `web/src/components/FormatFields.vue` | File format and JPEG quality (scan and watcher) |
+| `web/src/components/PostProcessView.vue` | Post-process tab: list, editor, download/upload, explanation |
+| `web/src/components/PostProcessField.vue` | Selection of the post-process (scan and watcher) |
 | `web/src/components/DevicesView.vue` | Devices, option table |
 | `web/src/components/OptionsForm.vue`, `OptionField.vue` | Form built from SANE options |
 | `web/src/api.ts` | REST calls, option cache |
 | `web/src/events.ts` | SSE client, live state |
+| `web/src/postprocess.ts` | List of post-processes (shared, reloaded on `post-processes-changed`), default, valid selection |
 | `web/src/defaults.ts` | Defaults from `GET /defaults` |
 | `web/src/i18n.ts` | Loading languages, `t()` |
 | `web/src/options.ts` | Filters, units, paper sizes, scan bed (`scanBed`), defaults |

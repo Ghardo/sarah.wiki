@@ -9,7 +9,7 @@ sarah is configured through environment variables only (`loadConfig()` in `src/s
 | `SARAH_PORT` | number | `7575` | HTTP port |
 | `SARAH_SCAN_DIR` | path | `scans` | Target folder for the scans (PNG or JPEG), created at startup. For paperless the consume folder or an intermediate folder, see [[Paperless-Integration]] |
 | `SARAH_WATCHER_CONFIG` | path | `watchers.json` | File with the saved watchers |
-| `SARAH_POST_SCAN_PROCESS` | path | – | Script run after every scan, receives `SARAH_SCAN_DIR` and `SARAH_SCAN_FILENAME` |
+| `SARAH_POST_PROCESS_DIR` | path | `post-process` | Directory of the post-processes including `manifest.json`, created at startup. See [[Post-Processes]] |
 | `SARAH_ALLOWED_ORIGINS` | list | empty = `*` | CORS origins, comma separated. Empty or `*` allows all |
 | `SARAH_USE_TLS` | bool | `false` | HTTPS instead of HTTP |
 | `SARAH_CERT_FILE` | path | – | Certificate, required with `SARAH_USE_TLS=true` |
@@ -77,9 +77,10 @@ Written by sarah itself (`POST /watch`, `DELETE /watch`, web UI). The key is `de
     "NewDoc": true,
     "Format": "jpeg",
     "Quality": 80,
+    "PostProcess": "pdf",
     "Options": { "mode": "Color", "resolution": 300, "tl-x": 0, "tl-y": 0, "br-x": 210, "br-y": 297 }
   }
 }
 ```
 
-Older entries without `Format` are treated as PNG. When saving, sarah writes the format in normal form (`png` or `jpeg`).
+Older entries without `Format` are treated as PNG, without `PostProcess` they get the default post-process. When saving, sarah writes the format in normal form (`png` or `jpeg`).

@@ -2,7 +2,7 @@
 
 sarah is meant as a feeder for [paperless-ngx](https://docs.paperless-ngx.com): one press of a button on the scanner is enough and the document ends up in paperless as a PDF. sarah itself knows nothing about paperless. The connection is made by two things:
 
-1. **A post-scan script** (`SARAH_POST_SCAN_PROCESS`) converts sarah's image (PNG or JPEG) into a PDF and puts it where paperless picks it up.
+1. **A post-process** (example below) converts sarah's image (PNG or JPEG) into a PDF and puts it where paperless picks it up. Post-processes in general: [[Post-Processes]].
 2. **The script's target folder** is the consume folder of paperless.
 
 ## Data flow
@@ -14,7 +14,7 @@ flowchart LR
     ui(["Web UI / REST<br>POST /scan"]) --> scan
     watcher --> scan["doScan()<br>SANE scan"]
     scan --> img["PNG or JPEG with dpi<br>in SARAH_SCAN_DIR"]
-    img --> script["post-process.sh<br>(SARAH_POST_SCAN_PROCESS)"]
+    img --> script["post-process PDF<br>post-process/to-pdf.sh"]
     script -->|"img2pdf or ImageMagick"| consume["PDF in<br>PDF_TARGET_DIR"]
     consume --> paperless(["paperless-ngx<br>consumer"])
     script -->|"on success"| rm["delete image"]
@@ -30,7 +30,7 @@ sequenceDiagram
     participant W as sarah watcher loop
     participant D as doScan()
     participant F as SARAH_SCAN_DIR
-    participant P as post-process.sh
+    participant P as to-pdf.sh
     participant N as paperless-ngx
 
     W->>S: query sensor options (every SARAH_POLL_INTERVAL)
@@ -60,7 +60,7 @@ At the same time sarah sends the events `button-pressed`, `scan-started` and `sc
 ```ini
 # systemd/sarah.service (excerpt)
 Environment="SARAH_SCAN_DIR=/home/pi/sarah/scans"
-Environment="SARAH_POST_SCAN_PROCESS=/home/pi/sarah/post-process.sh"
+Environment="SARAH_POST_PROCESS_DIR=/home/pi/sarah/post-process"
 Environment="PDF_TARGET_DIR=/home/pi/paperless/consume"
 ```
 
@@ -87,24 +87,19 @@ PNG or JPEG can be chosen per scan or watcher (web UI: section "File", REST: `Fo
 
 sarah saves grayscale and lineart scans as single-channel JPEG, which roughly halves the file again. In both formats sarah writes the **resolution** actually used (PNG `pHYs`, JPEG JFIF). img2pdf and ImageMagick compute the right page size from it: an A4 scan becomes an A4 PDF, not an 87 × 124 cm page as would happen without a dpi value (72 dpi assumed).
 
-### 3. Set up the post-scan script
+### 3. Set up the PDF post-process
 
-sarah calls the script after every successfully saved scan, whether it was triggered by a button, the web UI or the REST API. In addition to its own environment it passes:
+sarah calls the selected post-process after every successfully saved scan, whether it was triggered by a button, the web UI or the REST API. The script below only needs `SARAH_SCAN_DIR` and `SARAH_SCAN_FILENAME`, all variables passed are listed in [[Post-Processes#environment-variables]].
 
-| Variable | Contents |
-| :--- | :--- |
-| `SARAH_SCAN_DIR` | Directory of the scan (as configured) |
-| `SARAH_SCAN_FILENAME` | File name of the image, e.g. `scan_1_3_20261106_171050.jpg` |
-
-Output and exit code of the script end up in sarah's log (`journalctl -u sarah`). An error in the script does not abort the scan, sarah reports it as `ERROR: Post-scan script … failed`.
+Output and exit code of the script end up in sarah's log (`journalctl -u sarah`). An error in the script does not abort the scan, sarah reports it as `ERROR: post-process 'PDF' failed` and the web UI shows a notification.
 
 ### Example: image → PDF for paperless
 
-The repository only contains `post-process.sh` as an **empty template**: how scans are post-processed depends entirely on your own setup, so the script does nothing until you adapt it. For paperless, a suitable script looks like this:
+The repository only ships `post-process/post-process.sh` as an **empty example** (entry "Example"): how scans are post-processed depends entirely on your own setup. For paperless, a suitable script looks like this:
 
 ```bash
 #!/bin/bash
-# Post-scan script for sarah (SARAH_POST_SCAN_PROCESS).
+# Post-process for sarah (see the wiki page "Post-Processes").
 #
 # Converts every scan (PNG or JPEG) into a PDF in the target folder and then
 # deletes the image. sarah passes SARAH_SCAN_DIR and SARAH_SCAN_FILENAME.
@@ -204,7 +199,7 @@ flowchart TD
 ```
 [Large diagram](diagrams/post-process-flow.svg)
 
-Put the script next to the binary as `post-process.sh`, make it executable (`chmod +x`) and set it in `SARAH_POST_SCAN_PROCESS`. It is configured through the environment, e.g. in the systemd unit (the script inherits sarah's environment):
+Save the script as `to-pdf.sh`. In the web UI under **Post-process** create an entry "PDF", mark it as default and upload the script (sarah makes it executable). Or by hand: put it into `post-process/` and add it to `manifest.json` (see [[Post-Processes#directory-and-manifestjson]]). New scans and watchers select the default automatically, as do existing watchers without a selection. The script is configured through the environment, e.g. in the systemd unit (the post-process inherits sarah's environment):
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
@@ -233,7 +228,7 @@ The file name comes from the template in the `Filename` field of the scan or wat
 
 | What | Why |
 | :--- | :--- |
-| `img2pdf` (recommended, `sudo apt install img2pdf`) or ImageMagick (`magick`/`convert`) | Image → PDF conversion in the script |
+| `img2pdf` (recommended, `sudo apt install img2pdf`) or ImageMagick (`magick`/`convert`) | Image → PDF conversion in the script. The script checks its dependencies itself |
 | Write permissions of the service user (`User=pi`) on `SARAH_SCAN_DIR` and `PDF_TARGET_DIR` | sarah writes the image, the script the PDF |
 | paperless may read and delete the files | The consumer removes processed files from the consume folder. With Docker, set `USERMAP_UID`/`USERMAP_GID` to match sarah's user |
 | Group `scanner` (`Group=scanner` in the unit) | Access to the USB scanner |
@@ -252,4 +247,5 @@ The file name comes from the template in the `Filename` field of the scan or wat
 | PDF page huge or tiny | Image scanned with an older sarah version (before 2.7.0, without dpi)? `identify -format '%x x %y %U' <image>` shows the stored resolution |
 | paperless imports twice (image and PDF) | `SARAH_SCAN_DIR` points to the consume folder. Use separate folders (see setup) |
 | PDF does not arrive in paperless | Is it in `PDF_TARGET_DIR`? Permissions for the paperless container (maybe `SARAH_FILE_MODE`)? Log of the paperless consumer |
-| No post-processing | Is `SARAH_POST_SCAN_PROCESS` set? Otherwise sarah logs "No post-scan process configured." for button scans |
+| No post-processing | Web UI → **Post-process**: entry with a file present and marked as default (or selected in the watcher)? Is "None" selected for the scan/watcher? Log: `Post-processes: 0 configured` or `WARN: post-process … does not exist` |
+| Script worked up to 2.8.0, not anymore | `SARAH_POST_SCAN_PROCESS` is ignored since 2.9.0, see [[Post-Processes#migrating-from-sarah_post_scan_process]] |

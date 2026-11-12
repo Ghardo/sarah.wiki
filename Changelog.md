@@ -4,6 +4,7 @@ Reconstructed from the development history. The changes from 2026 on were develo
 
 | Date | Change |
 | :--- | :--- |
+| 2026-11-12 | Version 2.9.0: multiple post-processes: `SARAH_POST_PROCESS_DIR` with `manifest.json`, field `PostProcess` for scan and watcher (default, `none`, ID), "Post-process" tab with download/upload and an explanation of the environment, REST `/post-process`, events `post-processes-changed` and `post-process-finished`, sequential execution, new variables (`SARAH_SCAN_PATH`, `SARAH_SCAN_DOC`, `SARAH_SCAN_INDEX` …), hint on `PATH` and mise shebangs. `SARAH_POST_SCAN_PROCESS` is gone |
 | 2026-11-07 | Version 2.8.0: fixed timings and defaults configurable via environment variables (`SARAH_POLL_INTERVAL`, cooldowns, error limit, start delay, preview resolution, JPEG quality, file name template, date/time format, file permissions, SSE ping), `GET /defaults` for the web UI |
 | 2026-11-07 | Version 2.7.0: scans as PNG or JPEG (quality 1–100) per scan and watcher, in API and web UI. Resolution in the metadata (PNG `pHYs`, JPEG JFIF) |
 | 2026-11-07 | Web UI: technical option names only in the tooltip, LF line endings everywhere |
@@ -30,5 +31,6 @@ flowchart TD
     d --> f["2.6.0: preview scan,<br>area selection"]
     f --> g["2.7.0: PNG/JPEG,<br>dpi in the metadata"]
     g --> h["2.8.0: fine tuning<br>via environment variables"]
+    h --> i["2.9.0: multiple post-processes<br>with manifest and web UI"]
 ```
 [Large diagram](diagrams/changelog-timeline.svg)

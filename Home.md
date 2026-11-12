@@ -14,7 +14,7 @@ sarah is a small service, mainly for the Raspberry Pi, that makes SANE scanners 
 - **Post-processes** after every scan: any number of executable files (script or binary), one selectable per scan and watcher, one as the default. Managed with download/upload in the web UI. Example for image → PDF into the paperless consume folder (img2pdf or ImageMagick) in the wiki.
 - **Fine tuning** such as the button poll interval, cooldowns, defaults and file permissions via environment variables.
 - **Languages** of the web UI as JSON files, extensible at runtime (built in: English, German).
-- **A single binary** per architecture (arm64 for Pi 3/4/5 64-bit, armv7 for 32-bit Raspberry Pi OS, amd64 for x86 Linux), built in a Podman container.
+- **A single binary** per architecture (arm64 for Pi 3/4/5 64-bit, armv7 for 32-bit Raspberry Pi OS, amd64 for x86 Linux), built in a Docker or Podman container.
 
 ## Contents
 

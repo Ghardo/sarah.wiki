@@ -5,7 +5,7 @@
 | Tool | Used for |
 | :--- | :--- |
 | [mise](https://mise.jdx.dev) | Go 1.27, Node 24, pnpm 10 as defined in `mise.toml`, tasks |
-| Podman | One builder image per target (cross compile with cgo against `libsane`) |
+| Docker (default) or Podman | One builder image per target (cross compile with cgo against `libsane`). Podman: `CONTAINER=podman` |
 | Target system with glibc 2.36 or newer and `libsane` | e.g. Raspberry Pi OS / Debian 12 Bookworm, Ubuntu 23.04 or newer |
 
 > **Note:** The builder images are based on Debian Bookworm so that the glibc of the binary matches Raspberry Pi OS Bookworm. Older systems (glibc older than 2.36) cannot run the binary.
@@ -31,9 +31,16 @@ mise run build         # all targets
 | :--- | :--- |
 | `mise run ui` | `pnpm install --frozen-lockfile` and `pnpm build` in `web/`, output in `src/ui/dist/` |
 | `mise run vendor` | `go mod vendor` on the host (the container builds with `-mod=vendor`) |
-| `mise run builder:<target>` | `podman build --build-arg TARGET=<target> -t sarah-builder-<target> .` (cached after the first run) |
+| `mise run builder:<target>` | `docker build --build-arg TARGET=<target> -t sarah-builder-<target> .` (cached after the first run) |
 | `mise run build:<target>` | `ui`, `vendor`, `builder:<target>`, then `build.sh` in the container: `go build -mod=vendor` → `dist/sarah-linux-<target>` |
 | `mise run build` | `build:arm64`, `build:armv7` and `build:amd64` (in parallel) |
+
+The container tool comes from the environment variable `CONTAINER` (default `docker`). For Podman: `CONTAINER=podman mise run build`, or permanently in a `mise.local.toml`:
+
+```toml
+[env]
+CONTAINER = "podman"
+```
 
 If the binary is built without building the web UI first, it still runs; `/ui/` is then unavailable and sarah logs "Web UI not available".
 

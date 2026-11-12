@@ -4,6 +4,8 @@
 
 sarah is a small service, mainly for the Raspberry Pi, that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-process it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
 
+> **Testers welcome:** sarah has only been tested with a Canon CanoScan LiDE 220 so far. If you run it with another scanner (or another board than a Raspberry Pi 4), please open an issue and tell whether scanning and the buttons work.
+
 ## Features
 
 - **Button watchers:** a dedicated scan with fixed options and a file name template per scanner button (e.g. `file`, `extra`). Watchers survive restarts (`watchers.json`).

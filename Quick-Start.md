@@ -5,23 +5,35 @@
 | Tool | Used for |
 | :--- | :--- |
 | [mise](https://mise.jdx.dev) | Go 1.27, Node 24, pnpm 10 as defined in `mise.toml`, tasks |
-| Podman | Builder image for the Pi (cross compile with cgo against `libsane`) |
-| Raspberry Pi 4 with Raspberry Pi OS (Bookworm, arm64) | Target system, `libsane` installed |
+| Podman | One builder image per target (cross compile with cgo against `libsane`) |
+| Target system with glibc 2.36 or newer and `libsane` | e.g. Raspberry Pi OS / Debian 12 Bookworm, Ubuntu 23.04 or newer |
 
-> **Note:** The builder image is based on Debian Bookworm so that the glibc of the binary matches Raspberry Pi OS Bookworm.
+> **Note:** The builder images are based on Debian Bookworm so that the glibc of the binary matches Raspberry Pi OS Bookworm. Older systems (glibc older than 2.36) cannot run the binary.
+
+## Targets
+
+| Target | Binary | Runs on |
+| :--- | :--- | :--- |
+| `arm64` | `dist/sarah-linux-arm64` | Raspberry Pi 3, 4, 5, Zero 2 W with 64-bit OS, any other arm64 Linux |
+| `armv7` | `dist/sarah-linux-armv7` | Raspberry Pi 2, 3, 4, 5 with 32-bit OS (armhf) |
+| `amd64` | `dist/sarah-linux-amd64` | 64-bit x86 Linux |
+
+Pi 3, 4 and 5 with a 64-bit OS use the same binary. Pi 1 and Zero (ARMv6) are not supported. `uname -m` on the target tells the architecture: `aarch64` → `arm64`, `armv7l` → `armv7`, `x86_64` → `amd64`.
 
 ## Build
 
 ```bash
-mise run builder   # once: create the builder image sarah-builder
-mise run build     # build the web UI, then create sarah-pi4 in the container
+mise run build:arm64   # one target: web UI, vendor, builder image, binary
+mise run build         # all targets
 ```
 
 | Task | Does |
 | :--- | :--- |
-| `mise run builder` | `podman build -t sarah-builder .` |
 | `mise run ui` | `pnpm install --frozen-lockfile` and `pnpm build` in `web/`, output in `src/ui/dist/` |
-| `mise run build` | `ui`, then `build-pi.sh` in the container: `go mod vendor` and `go build -mod=vendor` → `sarah-pi4` |
+| `mise run vendor` | `go mod vendor` on the host (the container builds with `-mod=vendor`) |
+| `mise run builder:<target>` | `podman build --build-arg TARGET=<target> -t sarah-builder-<target> .` (cached after the first run) |
+| `mise run build:<target>` | `ui`, `vendor`, `builder:<target>`, then `build.sh` in the container: `go build -mod=vendor` → `dist/sarah-linux-<target>` |
+| `mise run build` | `build:arm64`, `build:armv7` and `build:amd64` (in parallel) |
 
 If the binary is built without building the web UI first, it still runs; `/ui/` is then unavailable and sarah logs "Web UI not available".
 
@@ -30,13 +42,13 @@ If the binary is built without building the web UI first, it still runs; `/ui/` 
 The service runs as the systemd unit `sarah.service` from `/home/pi/sarah/` (see [[Installation-and-Operation]]).
 
 ```bash
-scp sarah-pi4 pi@raspberrypi.local:/home/pi/sarah/sarah-pi4.new
+scp dist/sarah-linux-arm64 pi@raspberrypi.local:/home/pi/sarah/sarah.new
 ```
 
 ```bash
 cd /home/pi/sarah
-cp sarah-pi4 sarah-pi4.old
-chmod +x sarah-pi4.new && mv sarah-pi4.new sarah-pi4
+cp sarah sarah.old
+chmod +x sarah.new && mv sarah.new sarah
 sudo systemctl restart sarah
 journalctl -u sarah -n 30 --no-pager
 ```

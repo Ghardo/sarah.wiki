@@ -14,7 +14,7 @@ Type=simple
 User=pi
 Group=scanner
 WorkingDirectory=/home/pi/sarah
-ExecStart=/home/pi/sarah/sarah-pi4
+ExecStart=/home/pi/sarah/sarah
 Restart=on-failure
 RestartSec=5
 Environment="SARAH_PORT=7575"
@@ -55,7 +55,7 @@ More variables, including the fine tuning such as `SARAH_POLL_INTERVAL`: [[Confi
 
 ```bash
 systemctl status sarah
-PID=$(pgrep -f sarah-pi4)
+PID=$(pgrep -x sarah)
 cat /proc/$PID/cgroup            # 0::/system.slice/sarah.service → systemd service
 sudo cat /proc/$PID/environ | tr '\0' '\n' | grep -E 'SARAH|TZ'
 ```
@@ -66,15 +66,17 @@ Without systemd, sarah can be started manually with `sarah.sh` (sets port, scan 
 
 ```bash
 cd /home/pi/sarah
-cp sarah-pi4 sarah-pi4.old                 # backup
-mv sarah-pi4.new sarah-pi4                 # new binary, copied as .new via scp beforehand
+cp sarah sarah.old                 # backup
+chmod +x sarah.new && mv sarah.new sarah   # new binary, copied as .new via scp beforehand
 sudo systemctl restart sarah
 
 # back to the old version
-mv sarah-pi4.old sarah-pi4 && sudo systemctl restart sarah
+mv sarah.old sarah && sudo systemctl restart sarah
 ```
 
 `watchers.json` and `post-process/` are kept during updates. When updating from 2.8.0 or older to 2.9.0, move the existing script to `post-process/`, see [[Post-Processes#migrating-from-sarah_post_scan_process]].
+
+> **Note:** Up to 2.9.0 the binary was called `sarah-pi4`, now it is `sarah` (built as `dist/sarah-linux-<target>`, see [[Quick-Start#targets]]). When switching, copy the new binary as `sarah`, set `ExecStart=/home/pi/sarah/sarah` in `/etc/systemd/system/sarah.service`, run `sudo systemctl daemon-reload` and restart. The old `sarah-pi4` can be deleted afterwards.
 
 ## Logs
 

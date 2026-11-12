@@ -2,7 +2,7 @@
 
 **sarah** – **SA**ne **R**est **A**pi (the *h* is just there to make it readable)
 
-sarah is a small service for the Raspberry Pi that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-process it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
+sarah is a small service, mainly for the Raspberry Pi, that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-process it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
 
 ## Features
 
@@ -14,7 +14,7 @@ sarah is a small service for the Raspberry Pi that makes SANE scanners usable th
 - **Post-processes** after every scan: any number of executable files (script or binary), one selectable per scan and watcher, one as the default. Managed with download/upload in the web UI. Example for image → PDF into the paperless consume folder (img2pdf or ImageMagick) in the wiki.
 - **Fine tuning** such as the button poll interval, cooldowns, defaults and file permissions via environment variables.
 - **Languages** of the web UI as JSON files, extensible at runtime (built in: English, German).
-- **A single binary** for the Pi 4 (arm64), built in a Podman container.
+- **A single binary** per architecture (arm64 for Pi 3/4/5 64-bit, armv7 for 32-bit Raspberry Pi OS, amd64 for x86 Linux), built in a Podman container.
 
 ## Contents
 
@@ -67,13 +67,13 @@ sarah/
 │   ├── locales/          # en.json, de.json (embedded)
 │   └── ui/dist/          # built web UI (not versioned, embedded)
 ├── web/                  # Vue 3 sources of the web UI (Vite, TypeScript)
-├── systemd/sarah.service # unit for the Pi
+├── systemd/sarah.service # unit (template for the Pi)
 ├── post-process/         # post-processes (SARAH_POST_PROCESS_DIR)
 │   ├── manifest.json     # metadata, default
 │   └── post-process.sh   # default "Example", does nothing
-├── Dockerfile            # builder image (Debian Bookworm, arm64 cross compiler)
-├── build-pi.sh           # build inside the builder container
-├── mise.toml             # tools and tasks (builder, ui, build)
+├── Dockerfile            # builder image per target (Debian Bookworm, cross compiler, libsane-dev)
+├── build.sh              # build inside the builder container → dist/sarah-linux-<target>
+├── mise.toml             # tools and tasks (ui, vendor, builder:<target>, build:<target>, build)
 ├── sarah.sh              # manual start (alternative to systemd)
 └── rest.http             # example requests
 ```

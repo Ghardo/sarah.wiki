@@ -4,7 +4,7 @@
 
 sarah is a small service, mainly for the Raspberry Pi, that makes SANE scanners usable through a REST API and a web UI, and watches the buttons on the scanner. Combined with a post-process it turns into a document scanner for [paperless-ngx](https://docs.paperless-ngx.com): press a button and the document ends up in paperless as a PDF.
 
-> **Testers welcome:** sarah has only been tested with a Canon CanoScan LiDE 220 so far. If you run it with another scanner (or another board than a Raspberry Pi 4), please open an issue and tell whether scanning and the buttons work.
+> **Testers welcome:** sarah has been tested with a Canon CanoScan LiDE 220 (scanning and buttons) and a Canon PIXMA MG2500 (scanning; its buttons are copy buttons the printer handles itself). If you run it with another scanner (or another board than a Raspberry Pi 4), please open an issue and tell whether scanning and the buttons work. How to collect the details: [[Reporting-Scanner-Problems]].
 
 ## Features
 
@@ -32,6 +32,7 @@ sarah is a small service, mainly for the Raspberry Pi, that makes SANE scanners 
 | [[Languages]] | Adding language files without rebuilding |
 | [[API-Reference]] | All endpoints, request and response formats, events |
 | [[Architecture]] | Structure, locking, event broker, UI embedding |
+| [[Reporting-Scanner-Problems]] | Diagnostics script, button test, SANE debug log, issue template |
 | [[Changelog]] | Changes from the project history |
 
 ## Minimal example
@@ -59,6 +60,7 @@ Or in the browser: `http://raspberrypi.local:7575/ui/`
 sarah/
 ├── src/
 │   ├── sarah.go          # main, configuration, REST handlers, watcher loop, scan
+│   ├── devices.go        # device registry (changing names, missing devices), buttons
 │   ├── settings.go       # fine tuning from the environment, GET /defaults
 │   ├── format.go         # PNG/JPEG, dpi in the metadata
 │   ├── events.go         # Server-Sent Events, running scans
@@ -70,6 +72,9 @@ sarah/
 │   └── ui/dist/          # built web UI (not versioned, embedded)
 ├── web/                  # Vue 3 sources of the web UI (Vite, TypeScript)
 ├── systemd/sarah.service # unit (template for the Pi)
+├── scripts/
+│   └── sarah-diagnostics.sh # report for scanner problems, see Reporting-Scanner-Problems
+├── .github/ISSUE_TEMPLATE/  # issue form "Scanner report"
 ├── post-process/         # post-processes (SARAH_POST_PROCESS_DIR)
 │   ├── manifest.json     # metadata, default
 │   └── post-process.sh   # default "Example", does nothing

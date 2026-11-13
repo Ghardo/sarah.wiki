@@ -17,6 +17,7 @@ flowchart LR
     end
     subgraph src["src/ (Go, package main)"]
         sarah["sarah.go<br>main, REST, watcher loop, doScan"]
+        devices["devices.go<br>deviceRegistry, buttons,<br>syncWatcherDevices"]
         settings["settings.go<br>fine tuning, /defaults"]
         format["format.go<br>PNG/JPEG, dpi"]
         events["events.go<br>eventBroker, scanInfo"]
@@ -44,6 +45,9 @@ flowchart LR
     web -.->|"pnpm build"| dist
     dist -.->|"go:embed"| ui
     locales -.->|"go:embed"| i18n
+    sarah --> devices
+    devices --> events
+    devices --> sane
     sarah --> events
     sarah --> settings
     sarah --> format
@@ -62,6 +66,7 @@ The path from the scan via `SARAH_SCAN_DIR` and the post-process to paperless is
 | File | Responsibility |
 | :--- | :--- |
 | `src/sarah.go` | `main`, `loadConfig`, routes, REST handlers, `globalWatcherLoop`, `doScan` / `scanDevice` / `scanResolution`, `generateFilename`, `watchers.json` |
+| `src/devices.go` | `deviceRegistry` (present devices, names that change), `discoverDevices`, `canonicalDevice`, `syncWatcherDevices` (move or pause watchers), `buttonOptions` / `isWatchableButton` |
 | `src/settings.go` | `Settings` with all fine tuning values, `loadSettings` (read and validate the environment), `writeScanFile`, `GET /defaults` |
 | `src/format.go` | `normalizeFormat`, `encodeImage` (PNG/JPEG), dpi into the metadata (`pngWithDPI`, `jpegWithDPI`) |
 | `src/preview.go` | `POST /preview`: `previewOptions` (whole bed, `SARAH_PREVIEW_RESOLUTION`, `preview=true`), `closestAllowed` |
@@ -85,7 +90,7 @@ sequenceDiagram
     M->>M: initPostProcesses() (create SARAH_POST_PROCESS_DIR, check manifest.json)
     M->>M: initializePersistentWatchers() (wait SARAH_WATCHER_START_DELAY, load watchers.json)
     M->>W: go globalWatcherLoop(SARAH_POLL_INTERVAL)
-    W->>S: sane.Devices() once
+    W->>S: discoverDevices() (again later while a watcher is paused)
     M->>H: routes, registerUI() and registerLocales() if enabled
     M->>H: Run() or RunTLS()
 ```
@@ -108,6 +113,7 @@ Rules:
 - **Never use closed connections:** whoever closes a watcher connection first removes it from the map with `takeWatcherConn()`. The loop checks under the lock whether its connection is still the current one.
 - **Close and open under one lock:** `scanDevice` (used by `doScan` and the preview scan) closes the watcher connection and opens the device without releasing the lock in between. This way the loop cannot grab the device again.
 - **`/config`** reuses the open watcher connection instead of opening the device a second time ("device busy").
+- **Discovery** (`discoverDevices()`, i.e. `sane_get_devices`) also runs under `saneDeviceMutex`. `/list` waits for it at most one second (`lockSane()`), otherwise it answers with the last result.
 
 ```mermaid
 %% diagram: scan-vs-watcher

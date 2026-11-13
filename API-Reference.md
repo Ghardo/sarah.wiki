@@ -49,7 +49,9 @@ Defaults the [[Web-UI]] shows for new scans and watchers. They come from the env
 
 Without scanners: `404 {"message": "No devices found."}`.
 
-> **Note:** `/list` calls `sane.Devices()` without `saneDeviceMutex` while the watcher loop accesses the device in parallel. libsane is not thread-safe. This is probably why a device occasionally shows up twice. If there is a second entry with `net:localhost:…` instead, SANE's `net` backend reports the local scanner a second time (`localhost` in `/etc/sane.d/net.conf`).
+`/list` runs a new discovery (`discoverDevices()`) under `saneDeviceMutex`. If the lock is not free within one second (a scan is running), it answers with the result of the last discovery. Devices that sarah holds open keep the name under which they can be opened, see [[Watchers-and-Buttons#missing-devices-and-changing-names]].
+
+> **Note:** If a device shows up a second time with `net:localhost:…`, SANE's `net` backend reports the local scanner again (`localhost` in `/etc/sane.d/net.conf`).
 
 ### GET /config?device=…
 
@@ -86,13 +88,14 @@ Shared format for `POST /scan` and `POST /watch`:
 | Field | Type | Required | Meaning |
 | :--- | :--- | :--- | :--- |
 | `Device` | string | yes | SANE device name from `/list` |
-| `WatchSensor` | string | for `/watch` | Button from the `Sensors` group, e.g. `file` |
+| `WatchSensor` | string | for `/watch` | Button from the `Sensors` group (e.g. `file`) or from the `Buttons` group (pixma: `button-1`, `button-2`) |
 | `Filename` | string | no | File name template, see [[Watchers-and-Buttons#file-names]] |
 | `NewDoc` | bool | no | Start a new document (`{doc}` +1, `{index}` to 1) |
 | `Format` | string | no | `png` (default, lossless) or `jpeg` (also `jpg`). Case-insensitive |
 | `Quality` | int | no | JPEG quality 1–100, without a value `SARAH_JPEG_QUALITY` (default 85). Ignored for PNG |
 | `PostProcess` | string | no | ID of a post-process (see [[Post-Processes]]), `none` for none, omitted for the default |
 | `Options` | object | no | Option name → value |
+| `DeviceVendor`, `DeviceModel` | string | no | Set by sarah when a watcher is saved, to find the device again under a new name. Ignored for `/scan` |
 
 sarah rejects an unknown `Format` or a `Quality` outside 1–100 with `400 {"error": "…"}` before scanning. The file extension (`.png` or `.jpg`) follows from the format. In both formats sarah writes the resolution the driver reports after the options were set (PNG `pHYs`, JPEG JFIF), so converters like img2pdf get the right page size.
 
@@ -177,10 +180,10 @@ Removes all watchers. Without watchers: `404`.
 ### GET /watch/list
 
 ```json
-{"active_watchers": [{"config": {"Device": "…", "WatchSensor": "file", "Filename": "…", "NewDoc": true, "Options": {}}, "active": true}]}
+{"active_watchers": [{"config": {"Device": "…", "WatchSensor": "file", "Filename": "…", "NewDoc": true, "Options": {}, "DeviceVendor": "Canon", "DeviceModel": "LiDE 220"}, "active": true, "device_present": true}]}
 ```
 
-`active` is `true` if the watcher is active in the running loop (not just stored in `watchers.json`).
+`active` is `true` if the watcher is active in the running loop (not just stored in `watchers.json`). `device_present` is `false` while the scanner is missing; the watcher is paused until it is back.
 
 ## Post-processes
 

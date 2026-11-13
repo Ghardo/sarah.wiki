@@ -32,6 +32,7 @@ Timings, limits and defaults that used to be fixed in the code (since 2.8.0). Wi
 | `SARAH_SCAN_COOLDOWN` | duration | `2s` | Pause of the button polling of a device after a watcher scan was triggered |
 | `SARAH_BUTTON_COOLDOWN` | duration | `1s` | Debounce of a button without watcher, so a press is reported only once |
 | `SARAH_SENSOR_ERROR_LIMIT` | number | `5` | Consecutive read errors after which the connection to the scanner is reopened (1–1000) |
+| `SARAH_DISCOVERY_INTERVAL` | duration | `30s` | How often the devices are looked for again while a watcher is paused because its scanner is missing, at least `1s`. See [[Watchers-and-Buttons#missing-devices-and-changing-names]] |
 | `SARAH_WATCHER_START_DELAY` | duration | `5s` | Delay at startup before the saved watchers are loaded |
 | `SARAH_PREVIEW_RESOLUTION` | number | `75` | Resolution of the preview scan in dpi (10–1200). The driver picks the closest allowed value |
 | `SARAH_JPEG_QUALITY` | number | `85` | JPEG quality if a scan or watcher does not set one (1–100). Also the default in the web UI |

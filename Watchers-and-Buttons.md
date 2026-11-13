@@ -8,17 +8,31 @@ The buttons of a USB scanner are usually **not an input device**: the scanner on
 
 SANE reports the buttons as options in the **`Sensors`** group. On a typical flatbed scanner these are e.g. `scan`, `file`, `email`, `copy` and `extra` (type `bool`, read-only). sarah polls these options in a single goroutine (`globalWatcherLoop`) every `SARAH_POLL_INTERVAL` (default 50 ms).
 
+The `pixma` backend (Canon PIXMA multifunction devices) works differently:
+
+- The buttons are in the group **`Buttons`**: `button-1`, `button-2` (type `int`, ≠ 0 = pressed). The other options there (`original`, `target`, `scan-resolution`, `document-type`, `adf-status`, `adf-orientation`) describe the press and are not offered as buttons.
+- The button state has to be fetched first by setting the option `button-update` (type button). sarah does this on every poll before reading the buttons.
+- The backend keeps a press until the device is opened again, so sarah closes the connection after every detected press and reopens it on the next tick.
+
+Which options count as buttons is decided by `isWatchableButton()` in `src/devices.go` (the web UI uses the same rule in `sensorOptions()`).
+
 ```mermaid
 %% diagram: watcher-loop
 flowchart TD
-    tick(["Ticker every SARAH_POLL_INTERVAL"]) --> devices["Devices to check:<br>devices with a watcher + devices found at startup"]
+    tick(["Ticker every SARAH_POLL_INTERVAL"]) --> sync["syncWatcherDevices():<br>move or pause watchers"]
+    sync --> paused{"Watcher paused and<br>SARAH_DISCOVERY_INTERVAL over?"}
+    paused -->|yes| discover["discoverDevices()"]
+    paused -->|no| devices
+    discover --> devices["Devices to check:<br>all present devices"]
     devices --> cool{"Device in cooldown?"}
     cool -->|yes| tick
     cool -->|no| open{"Watcher connection<br>open?"}
-    open -->|no| doopen["openDevice()<br>cache sensor options"]
-    doopen -->|"error (e.g. device busy)"| tick
+    open -->|no| doopen["openDevice()<br>cache buttonOptions()"]
+    doopen -->|"device busy"| tick
+    doopen -->|"other error"| gone["markGone():<br>no longer polled"]
+    gone --> tick
     doopen --> read
-    open -->|yes| read["GetOption() per sensor"]
+    open -->|yes| read["button-update if present,<br>GetOption() per button"]
     read --> pressed{"Button pressed?"}
     pressed -->|no| tick
     pressed -->|yes| event["Event button-pressed"]
@@ -35,14 +49,32 @@ Details:
 | Behavior | Value / rule |
 | :--- | :--- |
 | Poll interval | `SARAH_POLL_INTERVAL`, default 50 ms, at least 10 ms (`time.NewTicker`) |
-| Which options | Group `Sensors`, `IsDetectable`, type `bool` or `int` (for `int`, ≠ 0 counts as pressed) |
-| Devices | Devices with a watcher plus all devices found at startup (buttons are detected and reported even without a watcher) |
+| Which options | Group `Sensors`, or group `Buttons` with a name starting with `button-` (pixma); `IsActive`, `IsDetectable`, type `bool` or `int` (for `int`, ≠ 0 counts as pressed) |
+| Devices | All present devices of the last discovery (buttons are detected and reported even without a watcher). Devices of paused watchers are not polled |
+| Button state fetched first | If the device has an option `button-update` (pixma), it is set before reading. After a press the connection is closed, because the backend keeps the press until the device is opened again |
 | Button without watcher | Event `button-pressed` with `watcher: false`, log message, pause `SARAH_BUTTON_COOLDOWN` (1 s) for this button |
 | Button with watcher | Close the connection, pause the device for `SARAH_SCAN_COOLDOWN` (2 s), scan in its own goroutine |
-| Read errors | `invalid argument` is ignored. More than `SARAH_SENSOR_ERROR_LIMIT` (5) other errors in a row → close the connection, reopen on the next tick |
+| Read errors | `invalid argument` is ignored. More than `SARAH_SENSOR_ERROR_LIMIT` (5) other errors in a row on a device (counted across ticks) → close the connection, reopen on the next tick |
+| Open errors | `device busy` → try again on the next tick, without a log message. Any other error → the device is removed from the present devices (one log message) and no longer polled until a discovery finds it again |
 | Startup | Saved watchers are loaded after `SARAH_WATCHER_START_DELAY` (5 s) |
 
 > **Note:** The driver probably only reports whether the button is pressed **right now** and does not remember a short press. With a large `SARAH_POLL_INTERVAL` a short press can then slip through between two polls. Up to about 100–200 ms this is uncritical, above that you may have to hold the button longer.
+
+## Missing devices and changing names
+
+A watcher whose scanner is not connected is **paused**: it stays in `watchers.json`, but its device is not polled. The web UI shows it as "scanner missing – paused", `GET /watch/list` returns `device_present: false`. While a watcher is paused, sarah looks for the devices again every `SARAH_DISCOVERY_INTERVAL` (default 30 s). As soon as the device is back, the watcher resumes on its own.
+
+SANE device names are not stable, so sarah does not only look for the exact name (`deviceRegistry` in `src/devices.go`):
+
+| Case | Example | What sarah does |
+| :--- | :--- | :--- |
+| New USB address after plugging in again | `genesys:libusb:001:003` → `genesys:libusb:001:005` | The watcher stores vendor and model of its device (`DeviceVendor`, `DeviceModel`). A present device of the same backend, vendor and model takes over the watcher; key and `Device` are rewritten in `watchers.json` |
+| Serial missing while the device is open | `pixma:04A9176D_3F0181` is listed as `pixma:04A9176D` while sarah or another program holds it open | `/list` keeps the full name; `/config`, `/scan`, `/preview` and `/watch` map the short name to the full one |
+| Watcher from before vendor and model were stored | `watchers.json` without `DeviceVendor` | The only present device of the same backend takes over the watcher once; vendor and model are stored then |
+
+> **Note:** Two scanners of the same model on one computer cannot be told apart this way. If one of them is missing, its watcher may move to the other one.
+
+> **Note:** A discovery holds `saneDeviceMutex`. With the `pixma` backend it takes about 5 s, because pixma also searches the network for scanners; the button polling of all devices pauses for that time. If no network scanner is used, `networking=no` in `/etc/sane.d/pixma.conf` makes it faster.
 
 The web UI uses the `button-pressed` event: while the watcher editor is open, pressing a free button puts it straight into the "Button" field (see [[Web-UI]]).
 

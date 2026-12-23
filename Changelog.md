@@ -4,6 +4,7 @@ Reconstructed from the development history. The changes from 2026 on were develo
 
 | Date | Change |
 | :--- | :--- |
+| 2026-12-23 | Version 2.11.1: the web UI remembers the scanner with vendor and model, shows it right away and loads its options at once; the device list is refreshed in the background, a notice appears when the scanner is gone. Scanning only with a known scanner, see [[Web-UI#scanner-selection]] |
 | 2026-11-13 | "Tested with" table in the README (LiDE 220, PIXMA MG2500) |
 | 2026-11-13 | Diagnostics script `scripts/sarah-diagnostics.sh` (system, SANE, USB permissions, devices and options, watchers, button test via `/events`, optional preview scan, log with repeated messages collapsed), issue form "Scanner report", wiki page [[Reporting-Scanner-Problems]] |
 | 2026-11-13 | Support for the `pixma` backend (tested with a Canon PIXMA MG2500): buttons from the group `Buttons` (`button-1`, `button-2`), `button-update` before reading, reopen after a press. Device registry (`src/devices.go`): device names that change (pixma without serial while open, new USB address) are mapped to the present device, watchers store `DeviceVendor`/`DeviceModel`. Watchers of missing scanners are paused instead of polled every 50 ms (log flood), shown as "scanner missing" in the web UI, `device_present` in `/watch/list`, new discovery every `SARAH_DISCOVERY_INTERVAL`. `/list` under `saneDeviceMutex` |
@@ -37,5 +38,7 @@ flowchart TD
     g --> h["2.8.0: fine tuning<br>via environment variables"]
     h --> i["2.9.0: multiple post-processes<br>with manifest and web UI"]
     i --> j["Build for arm64,<br>armv7 and amd64"]
+    j --> k["2.10.0: pixma, device registry,<br>diagnostics script"]
+    k --> l["2.11.1: remembered scanner at once,<br>checked in the background"]
 ```
 [Large diagram](diagrams/changelog-timeline.svg)

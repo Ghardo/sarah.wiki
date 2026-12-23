@@ -15,6 +15,16 @@ The UI is built with Vue 3, Vite and TypeScript (`web/`), without a UI library, 
 
 The section is kept in the URL hash (`#scan`, `#watchers`, `#postprocess`, `#devices`), so bookmarks and reloads work.
 
+## Scanner selection
+
+Searching for scanners (`GET /list`) can take a few seconds. So the browser remembers the selected scanner with vendor and model (`localStorage`, `sarah:device` and `sarah:deviceInfo`) and shows it right away on the next visit. Its options load at once. The device list is fetched again in the background:
+
+- If the remembered scanner is still there, nothing changes.
+- If it is gone, the notice "Scanner … is no longer found." appears and the first found scanner is selected.
+- Scanning is only possible with a known scanner. If the browser only has a bare name from older versions (without vendor and model), the UI loads the options once the search has confirmed the scanner.
+
+> **Note:** Since version 2.11.1. While the search runs it holds `saneDeviceMutex`; a scan started meanwhile waits until it is done.
+
 ## Scan form
 
 - Shown are active, settable options with a single value (no arrays such as gamma tables, no sensors, no action buttons). Advanced options can be shown on demand.
